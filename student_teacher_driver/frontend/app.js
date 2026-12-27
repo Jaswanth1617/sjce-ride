@@ -410,8 +410,9 @@ function report() {
         "Medical emergency",
         "Delay",
         "Road blocked",
+        "Overcrowding",
       ]
-    : ["Stop change", "Pickup issue", "Safety", "Other"];
+    : ["Stop change", "Pickup issue", "Safety", "Overcrowding", "Other"];
   modal(
     driver ? "Emergency & delay" : "Contact transport",
     `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>

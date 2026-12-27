@@ -648,7 +648,7 @@ function queries() {
     ]),
     ["Urgent & open", openCases("queries").filter((r) => r.urgent).length],
   ];
-  return `<div class="stack"><div class="metrics">${stats.map((x) => metric(...x)).join("")}</div><div class="filter">${input("q", "Search ticket, name, ID or bus") + select("kind", "All categories", ["Pickup issue", "Stop change", "Safety", "Other"]) + select("state", "All statuses", ["New", "In progress", "Resolved"])}</div><div class="split">${card("Ticket Queue", ticketTable(result), tag(result.length + " tickets", "blue"))}<div id="detail">${detail(result.find((r) => r.id === selected) || result[0])}</div></div></div>`;
+  return `<div class="stack"><div class="metrics">${stats.map((x) => metric(...x)).join("")}</div><div class="filter">${input("q", "Search ticket, name, ID or bus") + select("kind", "All categories", ["Pickup issue", "Stop change", "Safety", "Overcrowding", "Other"]) + select("state", "All statuses", ["New", "In progress", "Resolved"])}</div><div class="split">${card("Ticket Queue", ticketTable(result), tag(result.length + " tickets", "blue"))}<div id="detail">${detail(result.find((r) => r.id === selected) || result[0])}</div></div></div>`;
 }
 function emergency() {
   const list = all("emergency").filter((r) =>

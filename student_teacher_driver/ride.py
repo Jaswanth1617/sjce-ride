@@ -689,9 +689,10 @@ def operate(c, token, action, p):
                 "Medical emergency",
                 "Delay",
                 "Road blocked",
+                "Overcrowding",
             ]
             if u["role"] == "driver"
-            else ["Stop change", "Pickup issue", "Safety", "Other"]
+            else ["Stop change", "Pickup issue", "Safety", "Overcrowding", "Other"]
         )
         require(
             kind in allowed and 0 < len(details) <= 1200,
