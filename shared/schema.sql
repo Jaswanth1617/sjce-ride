@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS messages(
  dedup TEXT, UNIQUE(uid,dedup));
 CREATE INDEX IF NOT EXISTS inbox ON messages(uid,id);
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, uid TEXT REFERENCES users, trip INTEGER REFERENCES trips,
- created INTEGER, kind TEXT, details TEXT, lat REAL, lon REAL, delivery TEXT DEFAULT 'Saved locally');
+ created INTEGER, kind TEXT, details TEXT, lat REAL, lon REAL, delivery TEXT DEFAULT 'Report received');
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, trip INTEGER REFERENCES trips, stamp INTEGER, stop TEXT, action TEXT);
 
 CREATE TABLE IF NOT EXISTS administrators(
@@ -36,3 +36,8 @@ CREATE TABLE IF NOT EXISTS office_log(
  id INTEGER PRIMARY KEY, created INTEGER NOT NULL, admin TEXT REFERENCES administrators,
  report INTEGER REFERENCES reports, action TEXT NOT NULL, details TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS case_activity ON office_log(report,id);
+
+CREATE TABLE IF NOT EXISTS transport_network (
+ id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS activations (
+ token TEXT PRIMARY KEY, uid TEXT UNIQUE NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);

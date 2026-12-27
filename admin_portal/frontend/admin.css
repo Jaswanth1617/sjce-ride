@@ -445,10 +445,6 @@ fieldset {
     0 9px 20px #24344730,
     inset 0 -3px 0 #0002;
 }
-#hint {
-  margin-top: 10px;
-  text-align: center;
-}
 #login-error,
 .error {
   color: #aa1824;

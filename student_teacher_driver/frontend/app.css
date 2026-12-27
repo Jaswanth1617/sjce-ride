@@ -337,15 +337,6 @@ dialog h2,
 [data-page="login"] footer {
   flex-wrap: wrap;
 }
-[data-page="login"] .sample {
-  display: block;
-  margin-top: 12px;
-  color: #245949;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-  width: 100%;
-}
 [data-page="routes"] body > section {
   height: 340px;
 }

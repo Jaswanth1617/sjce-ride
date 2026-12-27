@@ -79,22 +79,6 @@ async function guard(fn) {
     console.error(e);
   }
 }
-// A fresh browser has its own demo. Only explicitly shared links join a different one.
-function demoSpace() {
-  const invite = location.hash.match(/^#demo=([0-9a-f]{48})$/);
-  if (page === "login" && invite) {
-    localStorage.rideSpace = invite[1];
-    history.replaceState(null, "", location.pathname);
-  }
-  if (!localStorage.rideSpace)
-    localStorage.rideSpace = Array.from(
-      crypto.getRandomValues(new Uint8Array(24)),
-      (b) => b.toString(16).padStart(2, "0"),
-    ).join("");
-  return page === "login"
-    ? localStorage.rideSpace
-    : store.space || localStorage.rideSpace;
-}
 async function api(action, data = {}) {
   let res;
   try {
@@ -102,7 +86,6 @@ async function api(action, data = {}) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Ride-Space": demoSpace(),
         Authorization: "Bearer " + (store.token || ""),
       },
       body: JSON.stringify({ direction: dir, ...data }),
@@ -138,7 +121,7 @@ async function login() {
     .innerHTML.replaceAll("teacher-", "driver-")
     .replace("Teacher Sign In", "Driver Sign In")
     .replace("Teacher ID", "Phone number")
-    .replace("FAC-402", "9000000012")
+    .replace("Enter your teacher ID", "Enter your phone number")
     .replace("Faculty Portal", "Driver Portal");
   const select = (i) => {
     role = roles[i];
@@ -152,7 +135,7 @@ async function login() {
   };
   const footer = $("footer");
   footer.style.flexWrap = "wrap";
-  footer.innerHTML = `<a class="pill" href="/admin">Admin</a><span class="small">${config.demo ? (config.hosted ? "Demo · Sample accounts only" : "Local preview · Sample transport records") : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.innerHTML = `<a class="pill" href="/admin">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -176,7 +159,7 @@ async function login() {
         pw.type === "password" ? "visibility" : "visibility_off",
       );
     });
-    if (config.hosted && i) btns[3].hidden = true;
+    if (!config.registration && i) btns[3].remove();
     if (i) bind(btns[3], () => register(r, reg.cloneNode(true)));
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -189,38 +172,51 @@ async function login() {
         });
         store.clear();
         store.token = data.token;
-        store.space = localStorage.rideSpace;
-        store.hosted = config.hosted ? "yes" : "no";
         location.replace(url(r === "driver" ? "driver" : "home"));
       });
     };
-    if (config.demo) {
-      panel.insertAdjacentHTML(
-        "beforeend",
-        button("Use sample " + r + " account", "sample"),
-      );
-      bind($(".sample", panel), () => {
-        id.value = ["22CS1048", "FAC-402", "9000000012"][i];
-        pw.value = "RideDemo!26";
-        form.requestSubmit();
-      });
-    }
   });
-  if (config.hosted) {
-    put(
-      $("header p"),
-      "Choose a role and use a sample account. Use the same browser for all four tabs. Avoid entering personal information.",
-    );
-    $("footer").insertAdjacentHTML(
-      "beforeend",
-      button("New demo", "pill fresh-demo"),
-    );
-    bind($(".fresh-demo"), () => {
-      localStorage.removeItem("rideSpace");
-      location.reload();
-    });
-  }
   select(0);
+  window.addEventListener("hashchange", checkActivation);
+  checkActivation();
+}
+function checkActivation() {
+  const invitation = location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/);
+  if (invitation) {
+    history.replaceState(null, "", location.pathname);
+    activate(invitation[1]);
+  }
+}
+
+function activate(token) {
+  modal(
+    "Activate your account",
+    `<form class="stack">
+    <label>New password<input type="password" class="field" name="password" required minlength="15" maxlength="128" autocomplete="new-password" placeholder="At least 15 characters"></label>
+    <label>Confirm password<input type="password" class="field" name="confirm" required autocomplete="new-password"></label>
+    <p class="small" role="alert"></p>
+    <button type="submit" class="action dark">Activate account</button>
+  </form>`,
+  );
+  const form = $("form", dlg);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const { password, confirm } = Object.fromEntries(new FormData(form));
+    const status = $("p", form);
+    if (password !== confirm) return put(status, "Passwords must match.");
+    const submit = $("button", form);
+    submit.disabled = true;
+    try {
+      await api("activate", { token, password });
+      dlg.close();
+      form.reset();
+      toast("Account activated. Sign in with your new password.");
+    } catch (e) {
+      put(status, e.message);
+    } finally {
+      submit.disabled = false;
+    }
+  };
 }
 function register(role, reg) {
   modal(
@@ -232,14 +228,14 @@ function register(role, reg) {
   const form = $("form", reg),
     [name, id, email, pw, verify, code] = all("input", form);
   all("input", form).forEach((i) => (i.required = true));
-  pw.minLength = 10;
-  pw.placeholder = "10+ characters";
+  pw.minLength = 15;
+  pw.placeholder = "15+ characters";
   id.placeholder = "10 digits";
   if (role === "teacher") {
     put(id.previousElementSibling, "Teacher ID");
     id.type = "text";
     id.inputMode = "text";
-    id.placeholder = "FAC-402";
+    id.placeholder = "Enter your teacher ID";
   }
   const status = document.createElement("p");
   status.className = "small";
@@ -416,7 +412,7 @@ function report() {
   modal(
     driver ? "Emergency & delay" : "Contact transport",
     `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
- <p class="small">Saved in the transport database. ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
+ <p class="small">Sent to the transport office. ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
   );
   if (driver)
     $("select", dlg).onchange = (e) => {
@@ -435,7 +431,7 @@ function report() {
       });
       modal(
         "Report #" + r.id,
-        esc(r.delivery) + ". No office acknowledgement yet.",
+        "Your report has been submitted to the transport office.",
       );
       await update();
     });
@@ -454,7 +450,7 @@ const statusGPS = () =>
     ? "GPS · " + (D.now - T.gps) + "s ago"
     : T?.gps
       ? "Last GPS · " + fmt(T.gps)
-      : "Route preview";
+      : "Scheduled route";
 function draw(host, stops, padding = [35, 54]) {
   if (!map) {
     const div = document.createElement("div");
@@ -575,7 +571,7 @@ function nav() {
     const hdr = $("header");
     bell($("button", hdr));
     const avatar = $("img", hdr);
-    if (avatar && (!D.demo || U.role === "teacher" || U.id !== "22CS1048"))
+    if (avatar)
       avatar.outerHTML = `<div class="letter">${esc(U.name[0])}</div>`;
     const lines = all("div>div>span", hdr);
     put(
@@ -660,8 +656,7 @@ function rider() {
       : "#dc9f1b";
     put(
       $("#trip-choice span"),
-      (D.demo ? "Sample · " : "") +
-        (dir === "college" ? "Towards college" : "Towards home"),
+      dir === "college" ? "Towards college" : "Towards home",
     );
     put(
       $("#trip-choice button"),
@@ -898,8 +893,7 @@ function rider() {
     const [hero, stats, details, links] = all("main section");
     put($("h2", hero), U.name);
     put($("p", hero), U.role === "teacher" ? "Faculty member" : "Student");
-    if (!D.demo || U.id !== "22CS1048")
-      $("img", hero).src = "/assets/898418.png";
+    $("img", hero).src = "/assets/898418.png";
     const pills = all("p+div>span", hero);
     put(pills[0], U.id);
     put(pills[1], bus + " • " + U.stop);
@@ -909,7 +903,7 @@ function rider() {
       ["Assigned route", U.route],
       ["Stop", U.stop],
       ["College", "SJCE"],
-      ["Office", D.office || "Not connected"],
+      ...(D.office ? [["Office", D.office]] : []),
     ]
       .map(
         ([k, v]) =>
@@ -930,7 +924,7 @@ function rider() {
    <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
    <details class="panel"><summary>How do reminders work?</summary><p class="small">Select thresholds in Reminders, test the sound and keep this tab open.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
-   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div>${esc(r.delivery)}</div>`).join("") || "No reports yet."}`;
+   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
     bind($("main button"), report);
   }
 }
@@ -974,8 +968,7 @@ function drivers() {
   const requested = D.requests.filter((r) => selected.includes(r.route));
   if (page === "driver") {
     put($("#greeting-text"), tr("Hello, ", "வணக்கம், ") + U.name);
-    if (!D.demo || U.id !== "9000000012")
-      $("header img").src = "/assets/898418.png";
+    $("header img").src = "/assets/898418.png";
     bind($("header button"), () => {
       localStorage.lang = ta ? "en" : "ta";
       render();
@@ -1163,7 +1156,7 @@ function gps() {
     return render();
   }
   if (!navigator.geolocation)
-    return toast("GPS requires localhost or a secure connection.");
+    return toast("Use a secure connection to share your location.");
   store.sharing = "on";
   gpsWatch = navigator.geolocation.watchPosition(
     (pos) => {
@@ -1391,24 +1384,6 @@ function driverNavigation() {
     );
     window.addEventListener("hashchange", show);
     bind($("#driver-logout"), signout);
-    if (store.hosted === "yes") {
-      $("#driver-logout").insertAdjacentHTML(
-        "beforebegin",
-        button("Copy demo invite", "action invite"),
-      );
-      bind($(".invite"), async () => {
-        if (
-          !confirm(
-            "Anyone with this link can join the sample trip, including seeing shared GPS. Only share it with people you trust.",
-          )
-        )
-          return;
-        await navigator.clipboard.writeText(
-          location.origin + "/#demo=" + store.space,
-        );
-        toast("Demo sign-in link copied.");
-      });
-    }
     bind($("#driver-language"), () => {
       localStorage.lang = localStorage.lang === "ta" ? "en" : "ta";
       render();
@@ -1432,9 +1407,7 @@ function driverNavigation() {
   bell($(".account-top button"));
   const portrait = $(".portrait");
   if (!portrait.childNodes.length) {
-    if (D.demo && U.id === "9000000012")
-      portrait.innerHTML = '<img alt="" src="/assets/1441543.png">';
-    else put(portrait, U.name.slice(0, 1).toUpperCase());
+    put(portrait, U.name.slice(0, 1).toUpperCase());
   }
   put($(".identity h2"), U.name);
   put(

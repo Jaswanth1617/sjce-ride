@@ -8,13 +8,9 @@ from contextvars import ContextVar
 REQUEST_DB = ContextVar("request_db", default=None)
 
 ROOT = Path(__file__).resolve().parents[1]
-DB = Path(os.environ.get("RIDE_DB", ROOT / "data/ride.sqlite3"))
+DB = Path(os.environ.get("RIDE_DB", ROOT / "data/college.sqlite3"))
 NETWORK = json.loads((ROOT / "shared/network.json").read_text())
-ROUTES, POINTS, BUSES, SLOTS = (
-    NETWORK[k] for k in ("routes", "stops", "buses", "slots")
-)
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-DEMO = os.environ.get("RIDE_DEMO", "1") == "1"
 DAY = lambda t: dt.datetime.fromtimestamp(t, IST).date().isoformat()
 now = lambda: int(time.time())
 
@@ -72,34 +68,15 @@ def init():
         DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as c:
         c.executescript((ROOT / "shared/schema.sql").read_text())
-        if DEMO and not one(c, "SELECT id FROM users LIMIT 1"):
-            rows = [
-                ("22CS1048", "student", "Karthik S.", "04", "Perumbakkam", ""),
-                ("FAC-402", "teacher", "Priya R.", "04", "Perumbakkam", ""),
-                ("22CS1049", "student", "Meera P.", "07", "Pallikaranai", ""),
-                ("9000000012", "driver", "Rajasekar", None, None, "12,08"),
-                ("9000000008", "driver", "Kumar", None, None, "08,12"),
-            ]
-            for uid, role, name, route, stop, buses in rows:
-                c.execute(
-                    "INSERT INTO users(id,role,name,route,stop,buses,hash) VALUES(?,?,?,?,?,?,?)",
-                    (uid, role, name, route, stop, buses, password("RideDemo!26")),
-                )
-        from admin_portal import admin
+        require(
+            not one(c, "SELECT uid FROM administrators WHERE secret IS NULL"),
+            "Use a separate database for college accounts.",
+        )
 
-        admin.seed(c)
-        if not DEMO:
-            require(
-                not one(c, "SELECT uid FROM administrators WHERE secret IS NULL"),
-                "Use a separate database for real accounts.",
-            )
-            for row in c.execute(
-                "SELECT hash FROM users WHERE id IN ('22CS1048','22CS1049','FAC-402','9000000012','9000000008')"
-            ):
-                require(
-                    password("RideDemo!26", row[0].split(":")[0]) != row[0],
-                    "Choose a fresh RIDE_DB for non-demo use.",
-                )
+
+def network(c):
+    row = one(c, "SELECT config FROM transport_network WHERE id=1")
+    return json.loads(row["config"]) if row else json.loads(json.dumps(NETWORK))
 
 
 def note(c, uid, body, kind="trip", key=None):
@@ -149,7 +126,8 @@ def distance(a, b):
     )
 
 
-def estimates(t):
+def estimates(c, t):
+    POINTS = network(c)["stops"]
     path = t["path"]
     result = [None] * len(path)
     if t["phase"] == "ended":
@@ -170,7 +148,7 @@ def estimates(t):
 def alerts(c, t):
     if t["phase"] in ("ended", "complete"):
         return
-    estimates_by_stop = estimates(t)
+    estimates_by_stop = estimates(c, t)
     for r in audience(c, t):
         j = t["path"].index(r["stop"])
         remaining = j - t["idx"]
@@ -239,6 +217,8 @@ def counts(c, t):
 
 
 def start(c, u, p):
+    n = network(c)
+    ROUTES, BUSES, SLOTS = n["routes"], n["buses"], n["slots"]
     routes = p["routes"]
     require(
         type(routes) == list
@@ -409,7 +389,7 @@ def driver_action(c, t, action, p):
             "UPDATE trips SET lat=?,lon=?,accuracy=?,gps=? WHERE id=?",
             (lat, lon, acc, now(), t["id"]),
         )
-        dist = distance([lat, lon], POINTS[t["path"][t["idx"]]])
+        dist = distance([lat, lon], network(c)["stops"][t["path"][t["idx"]]])
         if acc <= 50 and phase == "moving" and dist <= 85:
             event(c, t, "GPS arrival")
             arrive(c, t)
@@ -556,6 +536,8 @@ def pickup(c, u, t, direction, status):
 
 
 def snapshot(c, u, direction):
+    n = network(c)
+    ROUTES, BUSES, POINTS, SLOTS = n["routes"], n["buses"], n["stops"], n["slots"]
     t = get_trip(c, u, direction)
     expire(c, t)
     day = DAY(now())
@@ -566,7 +548,6 @@ def snapshot(c, u, direction):
         day=day,
         trip=t,
         direction=direction,
-        demo=DEMO,
         slots=SLOTS,
         office=os.getenv("RIDE_OFFICE_PHONE", ""),
         tiles=os.getenv("RIDE_TILES", "0") == "1",
@@ -578,7 +559,7 @@ def snapshot(c, u, direction):
                 "SELECT count(*) AS n FROM events WHERE trip=? AND action='arrived'",
                 t["id"],
             )["n"]
-        t["eta"] = estimates(t)
+        t["eta"] = estimates(c, t)
         t["fresh"] = bool(t["gps"] and now() - t["gps"] <= 45)
     if u["role"] == "driver":
         data.update(
@@ -671,7 +652,7 @@ def operate(c, token, action, p):
     require(not action.startswith("admin-"), "Office access required.", 403)
 
     direction = p.get("direction", "college")
-    require(direction in SLOTS, "Choose a direction.")
+    require(direction in ("college", "home"), "Choose a direction.")
     t = get_trip(c, u, direction)
     expire(c, t)
     if action == "read":

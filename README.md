@@ -17,7 +17,7 @@ Each portal folder has a screen-by-screen guide. Students and teachers share the
 
 | If you want to… | Open |
 | --- | --- |
-| Edit buses, routes, stops or schedules | [shared/network.json](shared/network.json) |
+| Add buses, routes, stops or schedules | [Manage transport](admin_portal/README.md) |
 | Check how trips, pickup requests and reports are stored | [shared/schema.sql](shared/schema.sql) |
 | Find fonts, images and maps | [shared/assets](shared/assets/) |
 | Trace sign-in or an API request | [server.py](server.py) |
@@ -25,19 +25,17 @@ Each portal folder has a screen-by-screen guide. Students and teachers share the
 | Check the Vercel build and hosted API | [vercel.json](vercel.json) · [api/index.py](api/index.py) |
 | Run or update tests | [tests](tests/) |
 
-## Try all four roles
+## First use
 
-1. Open the [main portal](https://sjce-ride.vercel.app/) in three tabs in the same browser. Choose a different role in each tab and use its sample account.
-2. As a student or teacher, choose **Hold My Place**. As the driver, start **Route 04** towards college. The stop list shows each pickup request at Perumbakkam.
-3. Open the [admin portal](https://sjce-ride.vercel.app/admin) in another tab. Choose **Use sample admin account** to see the trip. Send a support request from a rider account and reply from **Queries & Complaints**.
+SJCE Ride starts with an empty fleet, roster and trip history. All four roles share the same transport records. The transport office controls who can join.
 
-To explore the dashboard first, open a fresh demo and choose **Load example trip** in the admin portal. This creates sample pickups, a complaint, a delay and a tyre puncture.
-
-The hosted demo uses temporary sample data. Use fictional information. Anyone with a demo invite can see GPS coordinates shared in that workspace. The demo does not contact the college or emergency services.
+1. The project owner opens [first-time setup](https://sjce-ride.vercel.app/admin#setup) and uses the private setup key from the production environment. Follow the [administrator guide](admin_portal/README.md).
+2. In **Manage transport**, add the first route, the assigned buses and the verified accounts. Give each person their private activation link through an approved college channel.
+3. Students, teachers and drivers set their own passwords and then use [sign-in](https://sjce-ride.vercel.app/). Each rider sees only the assigned trip. The office can monitor pickups, overcrowding reports and incidents from the [dashboard](https://sjce-ride.vercel.app/admin).
 
 ## Run locally
 
-Use Python 3.11 or newer with OpenSSL support. No additional Python packages are required. Run from the repository root.
+Set up a separate local setup key using the [server guide](shared/README.md). Use Python 3.11 or newer with OpenSSL support. No additional Python packages are required. Run from the repository root.
 
 | Platform | Start the server |
 | --- | --- |
@@ -50,6 +48,6 @@ Run the automated tests with `python -m unittest -v`. The tests use isolated dat
 
 ## Guides
 
-- [Rider and driver screens, sample accounts, pickups and GPS](student_teacher_driver/README.md)
+- [Rider and driver screens, account activation, pickups and GPS](student_teacher_driver/README.md)
 - [Admin screens, permissions and incident handling](admin_portal/README.md)
 - [Database setup, private accounts and deployment](shared/README.md)

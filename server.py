@@ -8,7 +8,6 @@ from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
 from student_teacher_driver import ride
 from student_teacher_driver.ride import (
     ROOT,
-    DEMO,
     require,
     Problem,
     one,
@@ -73,7 +72,7 @@ def deliver(num):
             "SELECT r.*,t.bus FROM reports r LEFT JOIN trips t ON r.trip=t.id WHERE r.id=?",
             num,
         )
-    status = "Saved locally"
+    status = "Received by transport office"
     if os.getenv("RIDE_OFFICE_EMAIL") and os.getenv("SMTP_HOST"):
         try:
             mail(
@@ -83,7 +82,7 @@ def deliver(num):
             )
             status = "Accepted by mail server"
         except Exception:
-            status = "Email failed • saved locally"
+            status = "Received by transport office • email unavailable"
     with database() as c:
         c.execute("UPDATE reports SET delivery=? WHERE id=?", (status, num))
     return {"id": num, "delivery": status}
@@ -124,7 +123,8 @@ def auth(action, p):
     require(
         role in ("driver", "teacher")
         and re.fullmatch(r"[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+", email)
-        and ((domain and email.endswith("@" + domain)) or (DEMO and not domain)),
+        and domain
+        and email.endswith("@" + domain),
         "Use a configured college email.",
     )
     if action == "otp":
@@ -140,9 +140,6 @@ def auth(action, p):
                 "INSERT OR REPLACE INTO codes VALUES(?,?,?,0)",
                 (email, digest(code), now() + 600),
             )
-        if not os.getenv("SMTP_HOST") and DEMO:
-            print("LOCAL verification code for", email, code, flush=True)
-            return {"message": "Test code printed in the local server window."}
         try:
             mail(
                 email,
@@ -158,8 +155,8 @@ def auth(action, p):
         "Enter a valid phone number or teacher ID.",
     )
     require(
-        10 <= len(p["password"]) <= 128 and 2 <= len(p["name"].strip()) <= 80,
-        "Enter your name and a password of at least 10 characters.",
+        15 <= len(p["password"]) <= 128 and 2 <= len(p["name"].strip()) <= 80,
+        "Enter your name and a password of at least 15 characters.",
     )
     with database() as c:
         row = one(
@@ -186,8 +183,22 @@ def auth(action, p):
 
 
 def api(action, p, env):
+    registration = all(
+        os.getenv(k)
+        for k in ("RIDE_DOMAIN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
+    )
     if action == "config":
-        return dict(demo=DEMO)
+        return dict(registration=registration)
+    if action in ("setup", "activate"):
+        from admin_portal import office
+
+        throttle(env.get("REMOTE_ADDR"))
+        with database() as c:
+            return office.setup(c, p) if action == "setup" else office.activate(c, p)
+    if action in ("otp", "register"):
+        require(
+            registration, "Contact the transport office for account activation.", 403
+        )
     if action in ("login", "otp", "register"):
         throttle(env.get("REMOTE_ADDR"))
         return auth(action, p)

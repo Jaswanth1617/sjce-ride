@@ -15,9 +15,22 @@ The six office screens share one HTML page. The navigation changes the active vi
 | Check permissions, notifications and handovers | [Admin tests](../tests/test_admin.py) |
 | Provision an administrator | [Server setup](../shared/README.md) · [Account commands](../manage.py) |
 
-## Try the dashboard
+## First administrator
 
-Choose **Use sample admin account**. In a fresh demo, **Load example trip** creates an active trip, two pickup requests, one support ticket, a reported delay and a tyre puncture. This is an optional one-time action in an empty demo. It leaves GPS unshared. Open the rider and driver portals in separate tabs in the same browser to see updates. A new demo starts with a separate workspace.
+1. A project owner retrieves `RIDE_SETUP_KEY` privately from the production environment in Vercel. Never put this value in a message, URL or source file.
+2. Open [Set up the transport office](https://sjce-ride.vercel.app/admin#setup). Enter that key, a new admin ID, name, college email and a private password of at least 15 characters.
+3. Save the separate authenticator setup key in your authenticator app as a time-based, six-digit entry. Enter its current code and submit. Keep the authenticator entry for future logins.
+4. Sign in as **Super Administrator** with your details and the **next** authenticator code. Initial setup stops accepting requests once an administrator exists.
+
+## Manage transport
+
+- **Add route** accepts an ordered pickup list with one stop per line in the format `Stop name | latitude | longitude`. End each list at the same campus. The first route sets the college and home departure times for the fleet. Reuse saved stops for overlapping routes.
+- **Add bus** records a unique bus number and registration plate.
+- **Add account** assigns a student or teacher to a route and pickup stop, or assigns a driver to a bus. Verify each person first. Use a register number, teacher ID or ten-digit driver phone number.
+- Give the activation link privately to its intended recipient. It expires after 24 hours or one use. **Reissue activation link** invalidates any previous unused invitation.
+- **Disable account** ends sessions and cancels outstanding pickups for the selected person. Complete or transfer a driver's active assignment before disabling access.
+
+## Dashboard
 
 - **Dashboard** shows active buses, GPS availability, pickups by route and stop, open tickets, incidents and pending applications. Counts come from this workspace. Assigned riders and hold confirmations cannot establish total bus occupancy.
 - **Live Fleet Tracking** plots driver GPS updates up to 45 seconds old. Search the trip list, inspect a route and post announcements to that trip's driver and assigned riders.
@@ -25,7 +38,7 @@ Choose **Use sample admin account**. In a fresh demo, **Load example trip** crea
 - **Emergency Center** records acknowledgement, assistance, a replacement reservation and a confirmed handover. A dispatch sends an in-app request. Staff must coordinate the physical handover before confirming the change of bus and driver. Closing the incident requires a passenger safety confirmation. This app does not contact emergency services.
 - **Delayed Buses** shows reported delays, optional duration in minutes, route history and rider updates. Timings are reported estimates. The app does not infer lateness from missing GPS fixes.
 
-The admin portal refreshes every five seconds while visible, pausing during edits. The public demo uses a sample super administrator with no second factor. Real administrators are provisioned from the college server with an assigned scope, official email, password and time-based authenticator code.
+The admin portal refreshes every five seconds while visible, pausing during edits. Administrators sign in with their role, ID, official email, password and time-based authenticator code.
 
 | Office role | Access |
 | --- | --- |
@@ -44,4 +57,5 @@ The [server](../server.py) checks the session and passes authorised operations t
 | `/api/admin-case` | Update a ticket, delay or emergency and record the action |
 | `/api/admin-account` | Approve or reject an application |
 | `/api/admin-announce` | Send a message to a trip’s driver and assigned riders |
-| `/api/admin-example` | Load example activity in a fresh demo workspace |
+| `/api/admin-route`, `/api/admin-bus` | Add transport records |
+| `/api/admin-enrol`, `/api/admin-reissue`, `/api/admin-disable` | Manage account access |

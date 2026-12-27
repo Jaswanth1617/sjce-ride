@@ -1,0 +1,19 @@
+{
+  "stops": {
+    "Tambaram": [12.9249,80.1276],
+    "Medavakkam": [12.9175,80.1923],
+    "Perumbakkam": [12.9055,80.2092],
+    "Sholinganallur": [12.9008,80.2279],
+    "Velachery": [12.9781,80.2183],
+    "Pallikaranai": [12.9372,80.2031],
+    "Sithalapakkam": [12.8828,80.1932],
+    "SJCE Campus": [12.8698,80.2196]
+  },
+  "routes": {
+    "04": ["Tambaram","Medavakkam","Perumbakkam","Sholinganallur","SJCE Campus"],
+    "07": ["Velachery","Pallikaranai","Medavakkam","Perumbakkam","Sholinganallur","SJCE Campus"],
+    "16": ["Sithalapakkam","Perumbakkam","Sholinganallur","SJCE Campus"]
+  },
+  "buses": {"12":"TN 07 AB 4521","08":"TN 07 CD 1190"},
+  "slots": {"college":"07:20","home":"16:10"}
+}

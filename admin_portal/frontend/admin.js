@@ -46,7 +46,6 @@ const scopes = [
   "Support Staff",
 ];
 let data,
-  config,
   area,
   selected,
   filters = {},
@@ -57,14 +56,6 @@ let data,
   writing = false,
   serial = 0,
   notice;
-const space = () => {
-  if (!localStorage.rideSpace)
-    localStorage.rideSpace = Array.from(
-      crypto.getRandomValues(new Uint8Array(24)),
-      (v) => v.toString(16).padStart(2, "0"),
-    ).join("");
-  return store.adminSpace || localStorage.rideSpace;
-};
 function toast(text) {
   el("toast").textContent = text;
   el("toast").hidden = false;
@@ -73,7 +64,6 @@ function toast(text) {
 }
 function reset() {
   delete store.adminToken;
-  delete store.adminSpace;
   serial++;
   data = null;
   if (dlg.open) dlg.close();
@@ -90,7 +80,6 @@ async function api(action, body = {}) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Ride-Space": space(),
       Authorization: "Bearer " + (store.adminToken || ""),
     },
     body: JSON.stringify(body),
@@ -116,42 +105,32 @@ el("eye").onclick = () => {
   el("eye").innerHTML = icon(show ? "visibility_off" : "visibility");
   el("eye").ariaLabel = show ? "Hide password" : "Show password";
 };
-el("sample").onclick = () => {
-  Object.entries({
-    id: "ADM-SJCE-014",
-    email: "transport.admin@example.test",
-    password: "RideDemo!26",
-    scope: scopes[0],
-  }).forEach(([k, v]) => (form.elements[k].value = v));
-  form.requestSubmit();
-};
 form.onsubmit = async (e) => {
   e.preventDefault();
   if (writing) return;
   writing = true;
   el("login-error").textContent = "";
   const submit = $('#credentials [type="submit"]');
-  submit.disabled = el("sample").disabled = true;
+  submit.disabled = true;
   submit.textContent = "Signing in…";
   try {
     const params = Object.fromEntries(new FormData(form));
     const session = await api("login", { role: "admin", ...params });
     store.adminToken = session.token;
-    store.adminSpace = space();
     form.reset();
     await refresh(true);
   } catch (e) {
     el("login-error").textContent = e.message;
   } finally {
     writing = false;
-    submit.disabled = el("sample").disabled = false;
+    submit.disabled = false;
     submit.innerHTML = "Sign in to Transport Overview " + icon("arrow_forward");
   }
 };
 function online(ok) {
   el("sync").className = ok ? "tag green" : "tag red error";
   el("sync").textContent = ok
-    ? (config.demo ? "Demo · " : "") + "Updated " + clock(data.now)
+    ? "Updated " + clock(data.now)
     : "Offline · Last update only";
 }
 async function refresh(force = false) {
@@ -205,7 +184,25 @@ async function save(endpoint, body) {
     online(true);
     if (dlg.open) dlg.close();
     render();
-    toast("Update saved");
+    if (data.activation) {
+      const link = location.origin + "/#activate=" + data.activation;
+      delete data.activation;
+      modal(
+        "Activate account",
+        `<p>Give this private link only to the account holder. It works once and expires in 24 hours.</p>
+      <label>Activation link<textarea readonly rows="3" id="activation"></textarea></label>
+      <button type="button" class="dark" id="copy-link">Copy link</button>`,
+      );
+      el("activation").value = link;
+      el("copy-link").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          el("copy-link").textContent = "Copied";
+        } catch {
+          el("activation").select();
+        }
+      };
+    } else toast("Update saved");
   } catch (e) {
     if (dlg.open) el("error").textContent = e.message;
     else toast(e.message);
@@ -277,7 +274,7 @@ function render() {
   el("dot").hidden =
     !data.cases.some((r) => r.status === "New") && !data.pending?.length;
   el("heading").innerHTML =
-    `<h2>${area === "dashboard" ? "Welcome, " + esc(user.name) : pages[area][2]}</h2><p>${date(data.now)} · ${config.demo ? "Sample workspace" : "SJCE Ride"} · IST</p>`;
+    `<h2>${area === "dashboard" ? "Welcome, " + esc(user.name) : pages[area][2]}</h2><p>${date(data.now)} · SJCE Ride · IST</p>`;
   document.title = pages[area][2] + " · SJCE Ride";
   const current = document.activeElement,
     filter = current.dataset.filter,
@@ -350,7 +347,7 @@ function dashboard() {
       )
     : "";
   return `<div class="stack">${banner}
- <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${data.canSample ? btn("example", "Load example trip", "lavender") : ""}${btn("fleet", "View fleet", "blue")}</div></div>
+ <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${pending ? btn("manage", "Manage transport", "lavender") : ""}${btn("fleet", "View fleet", "blue")}</div></div>
  <div class="metrics">${metric("Total buses", Object.keys(data.buses).length, "blue", "directions_bus") + metric("Active buses", t.length, "green", "my_location") + metric("Live GPS", t.filter((t) => t.fresh).length, "green", "satellite_alt") + metric("Delayed buses", t.filter(delayOf).length, "yellow", "schedule") + metric("Emergencies", emergencies.length, "coral", "emergency")}</div>
  <div class="ministats">${btn("pickups", "Today's pickups · " + holds(h), "white")}${data.access.includes("queries") ? btn("queries", "Open queries · " + queriesOpen.length, "white") : ""}${pending ? btn("pending", "Approvals · " + pending.length, "white") : ""}${btn("emergency", "Replacements · " + emergencies.filter((r) => r.status === "Dispatched").length, "white")}</div>
  <div class="split">${mapCard(false)}${card("Incidents & Delays", incidents, tag(emergencies.length + " active", emergencies.length ? "coral" : "green"))}</div>
@@ -376,6 +373,12 @@ function buses() {
   );
 }
 function mapCard(tall) {
+  if (!Object.keys(data.routes).length)
+    return card(
+      "Live Fleet Tracking",
+      empty("No routes have been added yet.", "directions_bus"),
+    );
+
   const list = buses(),
     t = list.find((t) => t.id === (focusBus || selected)) || list[0];
   const controls = `<div id="map" class="${tall ? "tall" : ""}"></div><div class="legend line muted">${Object.entries(
@@ -400,6 +403,7 @@ function draw(old) {
   const key = JSON.stringify([
     area,
     localStorage.mapTiles,
+    data.routes,
     list.map((t) => [t.id, t.bus, t.gps, t.fresh, status(t)]),
   ]);
   if (map && old && mapKey === key) {
@@ -538,7 +542,7 @@ function fleet() {
   )}</div>`;
 }
 function contact(phone) {
-  return /^\d{10}$/.test(phone) && !config.demo
+  return /^\d{10}$/.test(phone)
     ? `<a class="btn dark" href="tel:${phone}">Call driver</a>`
     : "";
 }
@@ -893,13 +897,11 @@ document.addEventListener("click", async (e) => {
       );
     }
     if (act === "account") return review(key);
-    if (act === "example")
-      return modal(
-        "Load example trip",
-        "<p>Create a sample bus trip, two pickups, a complaint, a delay and a tyre puncture in this demo. These records will also appear in the other portals.</p>",
-        "Load example",
-        () => save("admin-example", {}),
-      );
+    if (act === "manage") return management();
+    if (act === "add-route") return addRoute();
+    if (act === "add-bus") return addBus();
+    if (act === "enrol") return enrol();
+    if (act === "reissue" || act === "disable") return accountAction(act);
     if (act === "pickups" || act === "pending") {
       el(act).scrollIntoView({ behavior: "smooth" });
       return;
@@ -969,15 +971,167 @@ document.addEventListener("click", async (e) => {
     toast(e.message);
   }
 });
+function firstOffice() {
+  // Generate the time-based authenticator setup key on the owner's device.
+  const secret = Array.from(
+    crypto.getRandomValues(new Uint8Array(32)),
+    (x) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[x & 31],
+  ).join("");
+  modal(
+    "Set up the transport office",
+    `
+    <label>Private setup key<input type="password" name="key" required autocomplete="off"></label>
+    <div class="pair">
+      <label>Admin ID<input name="id" required maxlength="32" autocomplete="username"></label>
+      <label>Full name<input name="name" required maxlength="80"></label>
+    </div>
+    <label>Official college email<input type="email" name="email" required></label>
+    <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="15" maxlength="128" placeholder="At least 15 characters"></label>
+    <p>Add SJCE Ride to your authenticator as a time-based account. Save this key in the authenticator before continuing.</p>
+    <label>Authenticator setup key<input readonly id="auth-key" value="${secret}"></label>
+    <label>Authenticator code<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required></label>`,
+    "Create super administrator",
+    async (fields) => {
+      const submit = $("dialog [type=submit]");
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        await api("setup", { ...fields, secret });
+        dlg.close();
+        form.elements.id.value = fields.id;
+        form.elements.email.value = fields.email;
+        form.elements.scope.value = scopes[0];
+        modal(
+          "Office account created",
+          "<p>Sign in as Super Administrator using your password and the next code from your authenticator.</p>",
+        );
+      } catch (e) {
+        el("error").textContent = e.message;
+      } finally {
+        submit.disabled = false;
+      }
+    },
+  );
+}
+function management() {
+  modal(
+    "Manage transport",
+    `<p>Add routes and buses before assigning people to them.</p>
+  ${btn("add-route", "Add route", "green")}${btn("add-bus", "Add bus", "blue")}
+  ${btn("enrol", "Add account", "dark")}${btn("reissue", "Reissue activation link")}${btn("disable", "Disable account", "red")}`,
+  );
+}
+function addRoute() {
+  const routes = Object.values(data.routes);
+  const campus = routes[0]?.at(-1);
+  const slots = campus
+    ? `<p>Use the current trip times of ${esc(data.slots.college)} and ${esc(data.slots.home)}. End at ${esc(campus)}.</p>`
+    : '<div class="pair"><label>To college<input type="time" name="college" required></label><label>To home<input type="time" name="home" required></label></div>';
+  modal(
+    "Add route",
+    `<label>Route number<input required name="route" maxlength="12"></label>
+    ${slots}
+    <p>List one stop per line in pickup order, with the campus last. Separate the name and decimal GPS coordinates with a vertical bar.</p>
+    <label>Stops<textarea name="stops" rows="6" required placeholder="Stop name | Latitude | Longitude"></textarea></label>
+    ${
+      campus
+        ? btn("reuse", "Insert saved stop") +
+          '<select aria-label="Saved stops" id="saved-stop">' +
+          Object.keys(data.points)
+            .map((k) => option(k, k))
+            .join("") +
+          "</select>"
+        : ""
+    }`,
+    "Save route",
+    (fields) => save("admin-route", fields),
+  );
+  if (campus)
+    $('[data-act="reuse"]').onclick = (e) => {
+      e.stopPropagation();
+      const name = el("saved-stop").value;
+      const field = $("dialog textarea");
+      field.value = [
+        field.value.trim(),
+        [name, ...data.points[name]].join(" | "),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    };
+}
+function addBus() {
+  modal(
+    "Add bus",
+    `<label>Bus number<input name="bus" required maxlength="12"></label>
+    <label>Registration plate<input name="plate" required maxlength="22"></label>`,
+    "Save bus",
+    (fields) => save("admin-bus", fields),
+  );
+}
+function enrol() {
+  const routes = Object.keys(data.routes);
+  const buses = Object.keys(data.buses);
+  if (!routes.length)
+    return modal("Add a route first", btn("add-route", "Add route", "green"));
+  const options = (list) => list.map((k) => option(k, k)).join("");
+  modal(
+    "Add account",
+    `
+    <label>Role<select name="role"><option value="student">Student</option><option value="teacher">Teacher</option><option value="driver">Driver</option></select></label>
+    <label>Full name<input name="name" required maxlength="80"></label>
+    <label><span id="uid-label">Register number</span><input name="uid" required maxlength="32"></label>
+    <div class="pair" id="pickup-assign">
+      <label>Route<select name="route">${options(routes)}</select></label>
+      <label>Stop<select name="stop"></select></label>
+    </div>
+    <label id="bus-assign" hidden>Bus<select name="bus">${options(buses)}</select>${buses.length ? "" : "Add a bus first."}</label>
+    ${check("I have verified the identity and assignment.")}`,
+    "Create activation link",
+    (fields) => save("admin-enrol", fields),
+  );
+  const { role, route, stop, bus } = $("dialog form").elements;
+  route.onchange = () =>
+    (stop.innerHTML = options(data.routes[route.value].slice(0, -1)));
+  route.onchange();
+  role.onchange = () => {
+    const driver = role.value === "driver";
+    el("uid-label").textContent = driver
+      ? "Phone number"
+      : role.value === "teacher"
+        ? "Teacher ID"
+        : "Register number";
+    el("pickup-assign").hidden = driver;
+    el("bus-assign").hidden = !driver;
+    bus.required = driver;
+    $('dialog [type="submit"]').disabled = driver && !buses.length;
+  };
+}
+function accountAction(act) {
+  const disable = act === "disable";
+  const label = disable ? "Disable account" : "Reissue activation link";
+  modal(
+    label,
+    `<label>Register number, teacher ID or driver phone<input required name="uid" maxlength="32"></label>
+  ${check(disable ? "End this person's sessions and disable access." : "Cancel the old invitation and issue a new one.")}`,
+    label,
+    (fields) => save("admin-" + act, fields),
+  );
+}
+dlg.addEventListener("close", () => {
+  if (!dlg.open) dlg.replaceChildren();
+});
+
+function checkSetup() {
+  if (location.hash === "#setup" && !data) {
+    delete store.adminToken;
+    history.replaceState(null, "", location.pathname);
+    firstOffice();
+  }
+}
 async function boot() {
   try {
-    config = await api("config");
-    if (config.demo) {
-      el("sample").hidden = el("hint").hidden = false;
-      el("otp").hidden = true;
-      form.elements.code.required = false;
-      el("mode").textContent = "Demo";
-    }
+    window.addEventListener("hashchange", checkSetup);
+    checkSetup();
     setInterval(() => refresh(), 5000);
     if (store.adminToken) await refresh(true);
     document.addEventListener("visibilitychange", () => {

@@ -1,25 +1,24 @@
 """Cross-role office workflows, privileges and upgrade coverage."""
 
-import base64, json, secrets, sqlite3, tempfile, unittest, zlib
+import base64, json, secrets, sqlite3, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 from admin_portal import admin
 import server
 from student_teacher_driver import ride
-from api import index
+from tests import fixtures
 
 
 class OfficeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
-        cls.old = (ride.DB, ride.DEMO)
+        cls.old = ride.DB
         ride.DB = Path(cls.temp.name) / "base.db"
-        ride.DEMO = True
-        ride.init()
+        fixtures.seed()
         with ride.database() as c:
             for token, uid in [
-                ("a", admin.DEMO_ID),
+                ("a", fixtures.DEMO_ID),
                 ("s", "22CS1048"),
                 ("f", "FAC-402"),
                 ("d", "9000000012"),
@@ -33,7 +32,7 @@ class OfficeTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        ride.DB, ride.DEMO = cls.old
+        ride.DB = cls.old
         cls.temp.cleanup()
 
     def setUp(self):
@@ -64,7 +63,7 @@ class OfficeTests(unittest.TestCase):
                 self.assertEqual(ex.exception.status, 403)
         with self.assertRaises(ride.Problem):
             self.call("a", "pickup", status="waiting")
-        self.call("a", "admin-example")
+        fixtures.trip()
         with ride.database() as c:
             c.execute("UPDATE administrators SET scope='Support Staff'")
         state = self.call()
@@ -109,9 +108,9 @@ class OfficeTests(unittest.TestCase):
         self.assertEqual(self.call("s", "state")["user"]["stop"], "Velachery")
 
     def test_transfer(self):
-        self.call("a", "admin-example")
+        fixtures.trip()
         with self.assertRaises(ride.Problem):
-            self.call("a", "admin-example")
+            fixtures.trip()
         self.change(3, 0, "Acknowledge")
         self.change(3, 1, "Dispatch", bus="08", driver="9000000008")
         with self.assertRaises(ride.Problem):
@@ -180,7 +179,7 @@ class OfficeTests(unittest.TestCase):
 
     def test_admin_login(self):
         args = dict(
-            id=admin.DEMO_ID,
+            id=fixtures.DEMO_ID,
             email="transport.admin@example.test",
             role="admin",
             scope="Super Administrator",
@@ -199,44 +198,5 @@ class OfficeTests(unittest.TestCase):
         self.assertTrue(server.auth("login", args)["token"])
         with self.assertRaises(ride.Problem):
             server.auth("login", args)
-        with patch.object(ride, "DEMO", False):
-            self.assertFalse(self.call()["canSample"])
-
-    def test_old_hosted_workspace(self):
-        # Recreate an old SQLite snapshot with a live trip.
-        self.call("d", "start", bus="12", routes=["04"])
-        db = sqlite3.connect(":memory:")
-        with sqlite3.connect(ride.DB) as src:
-            src.backup(db)
-        src.close()
-        db.executescript(
-            "DROP TABLE administrators; DROP TABLE office_log; DROP TABLE case_state; DELETE FROM users WHERE role='admin'; DELETE FROM sessions WHERE uid='ADM-SJCE-014';"
-        )
-        # In-memory snapshots use the rollback journal mode.
-        raw = bytearray(db.serialize())
-        raw[18:20] = bytes([1, 1])
-        db.close()
-        files = [zlib.compress(raw)]
-
-        def storage(path, body=None, etag=None):
-            if body:
-                files[0] = body
-            return files[0], "v1"
-
-        env = {"HTTP_X_RIDE_SPACE": "f" * 48, "REMOTE_ADDR": "admin-test"}
-        params = dict(
-            id=admin.DEMO_ID,
-            email="transport.admin@example.test",
-            role="admin",
-            scope="Super Administrator",
-            password="RideDemo!26",
-        )
-        with patch.object(index, "stored_request", storage):
-            token = index.run("login", params, env)["token"]
-            env["HTTP_AUTHORIZATION"] = "Bearer " + token
-            self.assertEqual(index.run("admin-state", {}, env)["trips"][0]["bus"], "12")
-            index.run("admin-announce", {"trip": 1, "text": "Testing"}, env)
-            env["HTTP_AUTHORIZATION"] = "Bearer s"
-            self.assertIn(
-                "Testing", json.dumps(index.run("state", {}, env)["messages"])
-            )
+        with self.assertRaises(ride.Problem):
+            self.call("a", "admin-example")

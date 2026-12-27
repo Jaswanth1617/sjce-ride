@@ -7,16 +7,16 @@ from pathlib import Path
 import sqlite3
 import server
 from student_teacher_driver import ride
+from tests import fixtures
 
 
 class TripTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
-        cls.db, cls.demo = ride.DB, ride.DEMO
+        cls.db = ride.DB
         ride.DB = Path(cls.temp.name) / "seed.db"
-        ride.DEMO = True
-        ride.init()
+        fixtures.seed()
         cls.users = {
             "s": "22CS1048",
             "f": "FAC-402",
@@ -34,7 +34,7 @@ class TripTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        ride.DB, ride.DEMO = cls.db, cls.demo
+        ride.DB = cls.db
         cls.temp.cleanup()
 
     def setUp(self):
@@ -181,7 +181,7 @@ class TripTests(unittest.TestCase):
         for k in ["s", "f"]:
             self.assertEqual(self.post(k)["messages"][0]["kind"], "incident")
         self.assertEqual(self.post("s2")["messages"], [])
-        self.assertEqual(self.post("d")["reports"][0]["delivery"], "Saved locally")
+        self.assertEqual(self.post("d")["reports"][0]["delivery"], "Report received")
 
     def test_preferences_and_ticket_isolation(self):
         prefs = self.post("s")["prefs"]

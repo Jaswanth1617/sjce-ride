@@ -1,4 +1,4 @@
-"""Vercel demo only. Each browser group gets a separate private SQLite snapshot."""
+"""One private college database. Conditional writes serialize overlapping updates."""
 
 import os, re, json, zlib, sqlite3, time, sys
 from pathlib import Path
@@ -30,7 +30,6 @@ def stored_request(path, body=None, etag=None):
             {
                 "x-vercel-blob-access": "private",
                 "x-content-type": "application/octet-stream",
-                "x-ttl-days": "1",
                 "x-add-random-suffix": "0",
                 "x-cache-control-max-age": "0",
                 "x-allow-overwrite": "1" if etag else "0",
@@ -55,18 +54,14 @@ def stored_request(path, body=None, etag=None):
 
 
 def run(action, p, env):
+    ride.require(
+        os.getenv("VERCEL_ENV", "production") == "production",
+        "This deployment is not connected to the transport office.",
+        503,
+    )
     if action == "config":
-        return {"demo": True, "hosted": True}
-    ride.require(
-        action not in ("register", "otp"),
-        "Registration requires the college installation.",
-        403,
-    )
-    key = env.get("HTTP_X_RIDE_SPACE", "")
-    ride.require(
-        re.fullmatch("[0-9a-f]{48}", key), "Open the login page in a new tab.", 400
-    )
-    path = "rides/v1/" + ride.digest(key) + ".bin"
+        return server.api(action, p, env)
+    path = "college/v1/transport.bin"
     for attempt in range(3):
         raw, etag = stored_request(path)
         if raw is not None and not etag:
@@ -77,7 +72,15 @@ def run(action, p, env):
         try:
             before = db.total_changes
             if raw is None:
-                ride.require(action == "login", "Sign in again.", 401)
+                ride.require(
+                    action == "setup",
+                    (
+                        "Check your role, ID and password."
+                        if action == "login"
+                        else "Sign in to continue."
+                    ),
+                    401,
+                )
                 ride.init()
             else:
                 db.deserialize(zlib.decompress(raw))
@@ -86,7 +89,14 @@ def run(action, p, env):
                 ):
                     ride.init()
             db.execute("PRAGMA foreign_keys=ON")
-            result = server.api(action, p, env)
+            error = None
+            try:
+                result = server.api(action, p, env)
+            except ride.Problem as failure:
+                # A failed OTP can still commit an attempt counter.
+                if not (action == "register" and db.total_changes != before):
+                    raise
+                error = failure
             if db.total_changes != before:
                 data = zlib.compress(db.serialize(), 3)
                 try:
@@ -94,6 +104,8 @@ def run(action, p, env):
                 except Conflict:
                     time.sleep(0.08 * (attempt + 1))
                     continue
+            if error:
+                raise error
             return result
         finally:
             ride.REQUEST_DB.reset(binding)

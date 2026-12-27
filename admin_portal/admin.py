@@ -2,7 +2,7 @@
 
 import base64, hmac, re
 from student_teacher_driver import ride
-from student_teacher_driver.ride import one, require, note, by_id, BUSES, ROUTES
+from student_teacher_driver.ride import one, require, note, by_id
 
 ACCESS = {
     "Super Administrator": ("fleet", "queries", "emergency", "delays", "accounts"),
@@ -10,31 +10,6 @@ ACCESS = {
     "Emergency Coordinator": ("fleet", "emergency", "delays"),
     "Support Staff": ("queries",),
 }
-DEMO_ID = "ADM-SJCE-014"
-
-
-def seed(c):
-    # Only upgrade an existing workspace if the original sample driver is present.
-    if not ride.DEMO or one(c, "SELECT uid FROM administrators LIMIT 1"):
-        return
-    d = one(c, "SELECT hash FROM users WHERE id='9000000012' AND role='driver'")
-    if not d or not hmac.compare_digest(
-        d["hash"], ride.password("RideDemo!26", d["hash"].split(":")[0])
-    ):
-        return
-    if c.execute(
-        "INSERT OR IGNORE INTO users(id,name,role,email,hash) VALUES(?,?,'admin',?,?)",
-        (
-            DEMO_ID,
-            "Dr. Aravind",
-            "transport.admin@example.test",
-            ride.password("RideDemo!26"),
-        ),
-    ).rowcount:
-        c.execute(
-            "INSERT INTO administrators(uid,scope) VALUES(?,?)",
-            (DEMO_ID, next(iter(ACCESS))),
-        )
 
 
 def totp(secret, step):
@@ -54,9 +29,7 @@ def verify(c, user, p):
         error,
         401,
     )
-    if not a["secret"]:
-        require(ride.DEMO and user["id"] == DEMO_ID, error, 401)
-        return
+    require(a["secret"], error, 401)
     step = ride.now() // 30
     code = p.get("code", "")
     require(isinstance(code, str) and re.fullmatch("[0-9]{6}", code), error, 401)
@@ -92,6 +65,7 @@ def rows(c, sql, *args):
 
 
 def state(c, u, scope):
+    net = ride.network(c)
     access = ACCESS[scope]
     stamp = ride.now()
     day = ride.DAY(stamp)
@@ -145,13 +119,14 @@ def state(c, u, scope):
                 for x in c.execute("SELECT route FROM claims WHERE trip=?", (t["id"],))
             ]
             t["fresh"] = bool(t["gps"] and stamp - t["gps"] <= 45)
-            t["eta"] = ride.estimates(t)
+            t["eta"] = ride.estimates(c, t)
             t["riders"] = len(ride.audience(c, t))
         data.update(
             trips=trips,
-            buses=BUSES,
-            points=ride.POINTS,
-            routes=ROUTES,
+            buses=net["buses"],
+            points=net["stops"],
+            slots=net["slots"],
+            routes=net["routes"],
             holds=rows(
                 c,
                 """SELECT h.direction,h.route,h.stop,h.trip,h.status,u.role,count(*) total FROM holds h
@@ -172,7 +147,6 @@ def state(c, u, scope):
                 stamp - 30 * 86400,
             ),
         )
-    data["canSample"] = can_sample(c, u) and "accounts" in access
     return data
 
 
@@ -196,6 +170,7 @@ def broadcast(c, t, text):
 
 
 def account(c, u, p):
+    ROUTES = ride.network(c)["routes"]
     a = one(
         c,
         "SELECT * FROM users WHERE id=? AND active=0 AND role IN ('teacher','driver')",
@@ -210,7 +185,7 @@ def account(c, u, p):
         buses = ""
         if a["role"] == "driver":
             buses = p["bus"]
-            require(buses in BUSES, "Choose an authorised bus.")
+            require(buses in ride.network(c)["buses"], "Choose an authorised bus.")
         else:
             route, stop = p["route"], p["stop"]
             require(
@@ -233,7 +208,7 @@ def dispatch(c, r, t, p):
         t
         and t["phase"] in ("moving", "waiting")
         and backup
-        and bus in BUSES
+        and bus in ride.network(c)["buses"]
         and bus in backup["buses"].split(","),
         "Choose an authorised driver and bus for a live trip.",
     )
@@ -268,6 +243,7 @@ def dispatch(c, r, t, p):
 
 
 def change(c, u, p, access):
+    ROUTES = ride.network(c)["routes"]
     rid = p["id"]
     r = one(c, CASES + " WHERE r.id=?", rid)
     require(r and r["area"] in access, "No access to that report.", 403)
@@ -409,13 +385,23 @@ def change(c, u, p, access):
 def operate(c, u, action, p):
     a = one(c, "SELECT * FROM administrators WHERE uid=?", u["id"])
     require(
-        a and a["scope"] in ACCESS and (a["secret"] or ride.DEMO),
+        a and a["scope"] in ACCESS and a["secret"],
         "Office access required.",
         403,
     )
     access = ACCESS[a["scope"]]
-    if action == "admin-example" and "accounts" in access:
-        example(c, u)
+    if (
+        action
+        in ("admin-route", "admin-bus", "admin-enrol", "admin-disable", "admin-reissue")
+        and "accounts" in access
+    ):
+        from admin_portal import office
+
+        result = office.manage(c, u, action, p)
+        data = state(c, u, a["scope"])
+        if result:
+            data["activation"] = result
+        return data
     elif action == "admin-case":
         change(c, u, p, access)
     elif action == "admin-account" and "accounts" in access:
@@ -429,55 +415,3 @@ def operate(c, u, action, p):
     else:
         require(action == "admin-state", "Not available for your role.", 403)
     return state(c, u, a["scope"])
-
-
-def can_sample(c, u):
-    return bool(
-        ride.DEMO
-        and u["id"] == DEMO_ID
-        and not one(
-            c,
-            "SELECT id FROM trips UNION ALL SELECT id FROM reports UNION ALL SELECT id FROM holds LIMIT 1",
-        )
-        and one(
-            c,
-            "SELECT COUNT(*) n FROM users WHERE active=1 AND id IN ('9000000012','22CS1048','FAC-402')",
-        )["n"]
-        == 3
-    )
-
-
-def example(c, u):
-    require(can_sample(c, u), "Examples require a fresh demo.", 409)
-    driver, student, teacher = [
-        one(c, "SELECT * FROM users WHERE id=?", uid)
-        for uid in ("9000000012", "22CS1048", "FAC-402")
-    ]
-    ride.start(c, driver, dict(routes=["04"], bus="12", direction="college"))
-    t = ride.get_trip(c, driver, "college")
-    for rider in (student, teacher):
-        ride.pickup(c, rider, t, "college", "waiting")
-    for uid, kind, details, minutes in (
-        (
-            student["id"],
-            "Pickup issue",
-            "Can you confirm the pickup point near Perumbakkam junction?",
-            None,
-        ),
-        (driver["id"], "Delay", "Traffic near Tambaram. Expect a 15 minute delay.", 15),
-        (
-            driver["id"],
-            "Tyre puncture",
-            "Parked safely near Tambaram. Please arrange a replacement.",
-            None,
-        ),
-    ):
-        rid = c.execute(
-            "INSERT INTO reports(uid,trip,created,kind,details,delivery) VALUES(?,?,?,?,?,'Demo report')",
-            (uid, t["id"], ride.now(), kind, details),
-        ).lastrowid
-        c.execute(
-            "INSERT INTO case_state(report,bus,minutes) VALUES(?,?,?)",
-            (rid, t["bus"], minutes),
-        )
-    log(c, u, "Example trip", "Created sample activity in this demo.")

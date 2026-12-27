@@ -3,10 +3,12 @@
 import argparse, getpass, base64, os, secrets, re
 from admin_portal import admin
 from student_teacher_driver import ride
-from student_teacher_driver.ride import database, require, password, one, ROUTES, BUSES
+from student_teacher_driver.ride import database, require, password, one
 
 
-def assign(role, route, stop, buses):
+def assign(c, role, route, stop, buses):
+    net = ride.network(c)
+    ROUTES, BUSES = net["routes"], net["buses"]
     if role == "driver":
         require(
             buses and all(b in BUSES for b in buses.split(",")),
@@ -92,7 +94,7 @@ def main():
                 not u and args.id.strip() and args.name.strip(),
                 "Check ID and name. ID must be unique.",
             )
-            a = assign(args.role, args.route, args.stop, args.buses)
+            a = assign(c, args.role, args.route, args.stop, args.buses)
             c.execute(
                 "INSERT INTO users(id,role,name,hash,route,stop,buses) VALUES(?,?,?,?,?,?,?)",
                 (args.id, args.role, args.name, hashed, *a),
@@ -101,7 +103,7 @@ def main():
             require(u, "Unknown ID.")
             if args.action == "approve":
                 require(u["active"] == 0, "Only pending accounts can be approved.")
-                a = assign(u["role"], args.route, args.stop, args.buses)
+                a = assign(c, u["role"], args.route, args.stop, args.buses)
                 c.execute(
                     "UPDATE users SET active=1,route=?,stop=?,buses=? WHERE id=?",
                     (*a, args.id),
