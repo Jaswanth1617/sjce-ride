@@ -1,4 +1,4 @@
-"""One private college database. Conditional writes serialize overlapping updates."""
+"""Private college storage and optional, isolated short-lived practice trips."""
 
 import os, re, json, zlib, sqlite3, time, sys
 from pathlib import Path
@@ -37,6 +37,8 @@ def stored_request(path, body=None, etag=None):
         )
         if etag:
             headers["x-if-match"] = etag
+        if path.startswith("temporary/"):
+            headers["x-ttl-days"] = "8"
     try:
         with urlopen(
             Request(
@@ -53,6 +55,88 @@ def stored_request(path, body=None, etag=None):
         raise
 
 
+def practice_config():
+    raw = os.getenv("RIDE_TRIAL")
+    if not raw:
+        return None
+    try:
+        config = json.loads(raw)
+        if ride.now() >= config["expires"]:
+            return None
+        accounts = config["accounts"]
+        if len(accounts) != 3 or {u["role"] for u in accounts.values()} != {
+            "student",
+            "teacher",
+            "driver",
+        }:
+            return None
+        config["path"] = "temporary/roles/" + ride.digest(raw) + ".bin"
+        return config
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def init_practice(db, config):
+    ride.init()
+    with db:
+        db.execute(
+            "INSERT INTO transport_network(id,config) VALUES(1,?)",
+            (json.dumps(config["network"]),),
+        )
+        db.executemany(
+            "INSERT INTO users(id,role,name,hash,route,stop,buses) VALUES(?,?,?,?,?,?,?)",
+            [
+                (
+                    uid,
+                    u["role"],
+                    u["name"],
+                    u["hash"],
+                    u.get("route"),
+                    u.get("stop"),
+                    u.get("buses", ""),
+                )
+                for uid, u in config["accounts"].items()
+            ],
+        )
+
+
+def practice_request(db, action, p, env):
+    if action == "login":
+        result = server.api(action, p, env)
+        result["token"] = "trial." + result["token"]
+        return result
+    # Limit these sessions to ride operations. Never call office setup,
+    # registration, activation, or external delivery for a practice session.
+    ride.require(
+        action
+        in {
+            "state",
+            "read",
+            "report",
+            "pickup",
+            "prefs",
+            "start",
+            "gps",
+            "capacity",
+            "arrive",
+            "depart",
+            "skip",
+            "end",
+            "logout",
+        },
+        "Practice accounts only have access to trip features.",
+        403,
+    )
+    token = env["HTTP_AUTHORIZATION"].removeprefix("Bearer trial.")
+    with db:
+        result = ride.operate(db, token, action, p)
+    if "office" in result:
+        result["office"] = ""
+    if action == "report":
+        result["delivery"] = "Saved in the practice trip only."
+    return result
+
+
 def run(action, p, env):
     ride.require(
         os.getenv("VERCEL_ENV", "production") == "production",
@@ -61,7 +145,26 @@ def run(action, p, env):
     )
     if action == "config":
         return server.api(action, p, env)
-    path = "college/v1/transport.bin"
+    if action == "login":
+        config = practice_config()
+        uid = p.get("id", "").strip().upper()
+        account = config and config["accounts"].get(uid)
+        if account and account["role"] == p.get("role"):
+            try:
+                return transact(action, p, env, config)
+            except ride.Problem as exc:
+                # A college user can have the same ID and a different password.
+                if exc.status != 401:
+                    raise
+    elif env.get("HTTP_AUTHORIZATION", "").startswith("Bearer trial."):
+        config = practice_config()
+        ride.require(config, "This practice session has expired.", 401)
+        return transact(action, p, env, config)
+    return transact(action, p, env)
+
+
+def transact(action, p, env, practice=None):
+    path = practice["path"] if practice else "college/v1/transport.bin"
     for attempt in range(3):
         raw, etag = stored_request(path)
         if raw is not None and not etag:
@@ -71,7 +174,10 @@ def run(action, p, env):
         binding = ride.REQUEST_DB.set(db)
         try:
             before = db.total_changes
-            if raw is None:
+            if raw is None and practice:
+                ride.require(action == "login", "Sign in to continue.", 401)
+                init_practice(db, practice)
+            elif raw is None:
                 ride.require(
                     action == "setup",
                     (
@@ -91,7 +197,10 @@ def run(action, p, env):
             db.execute("PRAGMA foreign_keys=ON")
             error = None
             try:
-                result = server.api(action, p, env)
+                if practice:
+                    result = practice_request(db, action, p, env)
+                else:
+                    result = server.api(action, p, env)
             except ride.Problem as failure:
                 # A failed OTP can still commit an attempt counter.
                 if not (action == "register" and db.total_changes != before):

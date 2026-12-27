@@ -3,7 +3,8 @@ const $ = (q, parent = document) => parent.querySelector(q),
   all = (q, parent = document) => [...parent.querySelectorAll(q)];
 const page = document.body.dataset.page,
   root = document.body.firstElementChild,
-  store = sessionStorage;
+  store = sessionStorage,
+  practice = store.token?.startsWith("trial.");
 const url = (k) =>
   "/views/" +
   k.split("#")[0] +
@@ -412,7 +413,7 @@ function report() {
   modal(
     driver ? "Emergency & delay" : "Contact transport",
     `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
- <p class="small">Sent to the transport office. ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
+ <p class="small">${practice ? "Test report only. The transport office will not receive it." : "Sent to the transport office."} ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
   );
   if (driver)
     $("select", dlg).onchange = (e) => {
@@ -431,7 +432,9 @@ function report() {
       });
       modal(
         "Report #" + r.id,
-        "Your report has been submitted to the transport office.",
+        practice
+          ? "Saved in the test trip only."
+          : "Your report has been submitted to the transport office.",
       );
       await update();
     });
@@ -1157,6 +1160,7 @@ function gps() {
   }
   if (!navigator.geolocation)
     return toast("Use a secure connection to share your location.");
+  if (practice && !confirm("Share your live location with the other test accounts?")) return;
   store.sharing = "on";
   gpsWatch = navigator.geolocation.watchPosition(
     (pos) => {

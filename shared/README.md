@@ -2,13 +2,19 @@
 
 [Project guide](../README.md) · [Student, teacher and driver portal](../student_teacher_driver/) · [Admin portal](../admin_portal/)
 
-Both portals use the same [database schema](schema.sql) and [assets](assets/). [network.json](network.json) contains the empty defaults. The office adds records in **Manage transport**. Test accounts and route fixtures live only under [tests](../tests/).
+Both portals use the same [database schema](schema.sql) and [assets](assets/). [network.json](network.json) contains the empty defaults. The office adds records in **Manage transport**. Automated test fixtures live under [tests](../tests/).
 
 ## Hosted storage
 
 [The Vercel API](../api/index.py) uses a single compressed SQLite snapshot in private Blob storage. It uses conditional writes and retries conflicting updates. It has no application-set expiry. Previous temporary workspaces are isolated and never imported. Use a dedicated private Blob store for each independent installation. Keep `BLOB_READ_WRITE_TOKEN` on the server.
 
 Every request reads the snapshot and writes replace the full snapshot. This approach suits small pilots. Set up independent backups, test restoration and move to a transactional database before high-volume fleet use. Verify route data, privacy settings, emergency procedures and access controls with the college.
+
+### Temporary practice trips
+
+The hosted service defaults to college accounts only. An optional sensitive server setting, `RIDE_TRIAL`, enables an isolated trip for three temporary users. Its JSON contains an `expires` Unix timestamp in seconds, a `network` with the same structure as the college network, and `accounts` keyed by uppercase ID. Provide one student, one teacher and one driver with a name, role and salted password hash. Riders need a route and stop. The driver needs a bus assignment in `buses`. Keep credentials out of source control.
+
+The regular sign-in form checks these accounts against a separate private snapshot. Test reports stay there and cannot reach the office. GPS sharing is optional and visible to the other test accounts. Expiry blocks sign-in and existing practice sessions. Remove the setting and redeploy to disable practice access early on the main site.
 
 ## Local setup
 

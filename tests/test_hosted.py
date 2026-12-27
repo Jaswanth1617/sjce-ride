@@ -162,3 +162,94 @@ class HostedTests(unittest.TestCase):
         self.call("logout", d)
         with self.assertRaises(ride.Problem):
             self.call("state", d)
+
+    def test_practice_is_isolated_and_expires(self):
+        import json
+
+        office = self.setup_office()
+        self.route(office)
+        activation = self.call(
+            "admin-enrol",
+            office,
+            role="student",
+            uid="ABC123",
+            route="04",
+            stop="Lake",
+            name="College student",
+        )["activation"]
+        real_password = secrets.token_urlsafe(20)
+        self.call("activate", token=activation, password=real_password)
+        net = json.loads((ride.ROOT / "tests/network.json").read_text())
+        config = dict(expires=ride.now() + 600, network=net, accounts={})
+        passwords = {}
+        for role, uid in (
+            ("student", "ABC123"),
+            ("teacher", "FAC001"),
+            ("driver", "0000000000"),
+        ):
+            passwords[role] = secrets.token_urlsafe(20)
+            config["accounts"][uid] = dict(
+                role=role,
+                name=role,
+                hash=ride.password(passwords[role]),
+                **(
+                    dict(buses="12")
+                    if role == "driver"
+                    else dict(route="04", stop="Perumbakkam")
+                )
+            )
+        with patch.dict(os.environ, RIDE_TRIAL=json.dumps(config)), patch.object(
+            index.server, "deliver"
+        ) as deliver:
+            college = self.files["college/v1/transport.bin"]
+            tokens = {}
+            for uid, account in config["accounts"].items():
+                role = account["role"]
+                tokens[role] = self.call(
+                    "login", role=role, id=uid, password=passwords[role]
+                )["token"]
+                self.assertTrue(tokens[role].startswith("trial."))
+            d = tokens["driver"]
+            self.call("start", d, routes=["04"], bus="12")
+            for r in ("student", "teacher"):
+                self.call("pickup", tokens[r], status="waiting")
+                self.assertEqual(self.call("state", tokens[r])["trip"]["bus"], "12")
+            self.assertEqual(
+                self.call("state", d)["counts"]["Perumbakkam"],
+                dict(student=1, teacher=1),
+            )
+            self.call("report", d, kind="Delay", details="Testing")
+            deliver.assert_not_called()
+            self.assertEqual(self.files["college/v1/transport.bin"], college)
+            self.assertFalse(self.call("admin-state", office)["cases"])
+            self.assertEqual(len(self.files), 2)
+            for op, token in (
+                ("admin-state", d),
+                ("setup", d),
+                ("state", "trial." + office),
+                ("state", d.removeprefix("trial.")),
+                ("state", "trial.unknown"),
+            ):
+                with self.assertRaises(ride.Problem):
+                    self.call(op, token)
+            with self.assertRaises(ride.Problem):
+                self.call("login", role="student", id="ABC123", password="wrong")
+            real = self.call(
+                "login", role="student", id="ABC123", password=real_password
+            )["token"]
+            self.assertEqual(self.call("state", real)["user"]["stop"], "Lake")
+            with patch.object(ride, "now", return_value=config["expires"]):
+                with self.assertRaises(ride.Problem):
+                    self.call("state", d)
+                with self.assertRaises(ride.Problem):
+                    self.call(
+                        "login",
+                        role="driver",
+                        id="0000000000",
+                        password=passwords["driver"],
+                    )
+            self.call("logout", d)
+            with self.assertRaises(ride.Problem):
+                self.call("state", d)
+        with self.assertRaises(ride.Problem):
+            self.call("state", tokens["teacher"])
