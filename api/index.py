@@ -12,6 +12,10 @@ from shared import security
 from student_teacher_driver import ride
 
 
+# Increment when ride.init() must upgrade existing private snapshots.
+SNAPSHOT_VERSION = 1
+
+
 class Conflict(Exception):
     pass
 
@@ -155,8 +159,16 @@ def run(action, p, env):
                 return transact(action, p, env, config)
             except ride.Problem as exc:
                 # A college user can have the same ID and a different password.
-                if exc.status != 401:
+                if exc.status not in (401, 429):
                     raise
+                if exc.status == 429:
+                    # A locked practice account must not lock out a real namesake.
+                    try:
+                        return transact(action, p, env)
+                    except ride.Problem as college_error:
+                        if college_error.status == 401:
+                            raise exc from None
+                        raise
     elif env.get("HTTP_AUTHORIZATION", "").startswith("Bearer trial."):
         config = practice_config()
         ride.require(config, "This practice session has expired.", 401)
@@ -174,7 +186,9 @@ def transact(action, p, env, practice=None):
         db.row_factory = sqlite3.Row
         binding = ride.REQUEST_DB.set(db)
         try:
-            before = db.total_changes
+            if raw is not None:
+                db.deserialize(zlib.decompress(raw))
+            upgrade = db.execute("PRAGMA user_version").fetchone()[0] < SNAPSHOT_VERSION
             if raw is None and practice:
                 ride.require(action == "login", "Sign in to continue.", 401)
                 init_practice(db, practice)
@@ -189,13 +203,12 @@ def transact(action, p, env, practice=None):
                     401,
                 )
                 ride.init()
-            else:
-                db.deserialize(zlib.decompress(raw))
-                if not ride.one(
-                    db, "SELECT name FROM sqlite_master WHERE name='administrators'"
-                ):
-                    ride.init()
+            elif upgrade:
+                ride.init()
+            if upgrade:
+                db.execute(f"PRAGMA user_version = {SNAPSHOT_VERSION}")
             db.execute("PRAGMA foreign_keys=ON")
+            before = db.total_changes
             error = None
             try:
                 if practice:
@@ -203,11 +216,13 @@ def transact(action, p, env, practice=None):
                 else:
                     result = server.api(action, p, env)
             except ride.Problem as failure:
-                # A failed OTP can still commit an attempt counter.
-                if not (action == "register" and db.total_changes != before):
+                # Login and OTP failures commit counters and audit events before
+                # raising. Save them with the same conditional write as a success.
+                if action not in ("login", "register") or db.total_changes == before:
                     raise
                 error = failure
-            if db.total_changes != before:
+            # DDL and version changes alone do not increment total_changes.
+            if upgrade or db.total_changes != before:
                 data = zlib.compress(db.serialize(), 3)
                 try:
                     stored_request(path, data, etag)
