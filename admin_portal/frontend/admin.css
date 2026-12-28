@@ -645,7 +645,7 @@ nav .tag {
   height: 360px;
   border-radius: 18px;
   overflow: hidden;
-  background-color: #ecf2fa;
+  background-color: #f3f1ec;
   background-image:
     linear-gradient(90deg, #fff8 2px, transparent 2px),
     linear-gradient(#fff8 2px, transparent 2px);
@@ -654,6 +654,28 @@ nav .tag {
 }
 #map.tall {
   height: clamp(400px, 58vh, 740px);
+}
+.map-mode-btn {
+  background: #fffffffa;
+  color: #202124;
+  border: 1px solid #0000001f;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: 600 12px Nunito, sans-serif;
+  box-shadow: 0 2px 6px #00000033;
+  cursor: pointer;
+}
+.map-mode-btn:hover {
+  background: #f1f3f4;
+}
+.route-arrow {
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+.route-arrow svg {
+  display: block;
+  filter: drop-shadow(0 0 1px #20212480);
 }
 .pin {
   border-radius: 50%;
@@ -665,15 +687,15 @@ nav .tag {
   box-shadow: 0 6px 10px #1233;
 }
 .stop {
-  background: #ffffffe6;
-  border: 0;
-  box-shadow: none;
-  color: #354862;
+  background: #fffffffa;
+  border: 1px solid #00000014;
+  box-shadow: 0 1px 4px #20212420;
+  color: #202124;
   font:
     600 11px Nunito,
     sans-serif;
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: 6px;
 }
 .stop:before {
   display: none;

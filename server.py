@@ -2,6 +2,7 @@
 
 import json, os, sys, sqlite3, secrets, re, ssl, smtplib, threading, time, traceback, mimetypes
 from email.message import EmailMessage
+from contextlib import closing
 from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
@@ -210,22 +211,49 @@ def api(action, p, env):
     return result
 
 
+MAX_JSON_BYTES = 16 * 1024
+
+
+def read_json(env, *, bounded_stream=False):
+    require(env["REQUEST_METHOD"] == "POST", "Expected a POST request.", 405)
+    media_type = env.get("CONTENT_TYPE", "").partition(";")[0].strip().lower()
+    require(media_type == "application/json", "Expected application/json.", 415)
+    length = env.get("CONTENT_LENGTH")
+    if length in (None, ""):
+        # WSGI servers may expose a raw socket that cannot safely be read to EOF.
+        require(bounded_stream or env.get("wsgi.input_terminated"), "Length required.", 411)
+        body = env["wsgi.input"].read(MAX_JSON_BYTES + 1)
+        require(len(body) <= MAX_JSON_BYTES, "Payload too large.", 413)
+    else:
+        require(length.isascii() and length.isdecimal(), "Invalid content length.")
+        size = int(length)
+        require(size <= MAX_JSON_BYTES, "Payload too large.", 413)
+        body = env["wsgi.input"].read(size)
+        require(len(body) == size, "Incomplete request body.")
+    payload = json.loads(body)
+    require(isinstance(payload, dict), "Expected a JSON object.")
+    return payload
+
+
+def local_health():
+    uri = ride.DB.resolve().as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            connection.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+    except sqlite3.Error:
+        raise Problem("Local database unavailable.", 503)
+    return {"service": "SJCE Ride", "storage": True, "roles": 4}
+
+
 def app(env, start):
     status = 200
     mime = "application/json; charset=utf-8"
     path = env["PATH_INFO"]
     try:
-        if path.startswith("/api/"):
-            require(
-                env["REQUEST_METHOD"] == "POST"
-                and env.get("CONTENT_TYPE", "").split(";")[0] == "application/json",
-                "Expected JSON POST.",
-                405,
-            )
-            n = int(env.get("CONTENT_LENGTH") or 0)
-            require(0 < n <= 16384, "Invalid request size.", 413)
-            payload = json.loads(env["wsgi.input"].read(n))
-            require(isinstance(payload, dict), "Expected JSON object.")
+        if path == "/api/health" and env["REQUEST_METHOD"] in ("GET", "POST"):
+            data = json.dumps(local_health()).encode()
+        elif path.startswith("/api/"):
+            payload = read_json(env)
             data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
         else:
             f = static_file(path)
@@ -257,7 +285,7 @@ def app(env, start):
             ("Referrer-Policy", "strict-origin-when-cross-origin"),
             (
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: https://tiles.openfreemap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
             ),
         ],
     )

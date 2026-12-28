@@ -47,11 +47,13 @@ Open [local office setup](http://127.0.0.1:8765/admin#setup) and use the private
 | SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM | Optional SMTP over TLS configuration, default port 465. Use environment secrets. |
 | RIDE_OFFICE_EMAIL | Transport office recipient for incident and support reports. |
 | RIDE_OFFICE_PHONE | Verified office telephone number for the call link. |
-| RIDE_TILES | Set to 1 to enable online street tiles by default. |
+| RIDE_TILES | Street tiles are on by default. Set to 0 to start in route-only mode. The browser remembers the user's choice. |
 
 Without SMTP, the office issues activation links directly. Optional teacher and driver self-registration requires the domain and email settings. The code is valid for ten minutes and allows five attempts. With SMTP and an office recipient configured, reports are emailed after the local transaction commits. The interface distinguishes local saving, failed transmission and mail server acceptance. A mail server receipt is not a human response. Follow the college's normal emergency process.
 
 ### Local operator commands
+
+After editing stops or routes in `shared/network.json`, run `python -m shared.build_road_routes` from the repository root and include the refreshed `shared/assets/road-routes.js` with the deployment. The builder sends the configured stop coordinates to OSRM and saves the road geometry for both directions of each single or combined trip. Review the generated paths against the college's bus itinerary. [OSRM route service](https://project-osrm.org/docs/v5.24.0/api/#route-service)
 
 Run with the database configuration above. Verify each applicant's identity with the college before approval.
 

@@ -279,9 +279,10 @@ function onboarding() {
     );
     const bs = all("main button");
     function select(i) {
-      localStorage.lang = i ? "ta" : "en";
+      localStorage.lang = LANG_ORDER[i] || "en";
       bs.forEach((b, j) => {
         b.style.background = i === j ? "#ddf5e9" : "white";
+        b.setAttribute("aria-checked", i === j ? "true" : "false");
         put(
           b.lastElementChild,
           i === j ? "check_circle" : "radio_button_unchecked",
@@ -289,7 +290,7 @@ function onboarding() {
       });
     }
     bs.forEach((b, i) => bind(b, () => select(i)));
-    select(+(localStorage.lang === "ta"));
+    select(Math.max(0, LANG_ORDER.indexOf(appLang())));
     $("header a").href = "/";
     $("footer a").href = url("gps");
   } else {
@@ -332,12 +333,197 @@ function chime() {
   osc.start();
   osc.stop(audioCtx.currentTime + 0.55);
 }
+const LANG_ORDER = ["en", "ta", "hi"];
+const LANG_META = {
+  en: { name: "English", code: "en-IN", nextLabel: "தமிழ்" },
+  ta: { name: "தமிழ்", code: "ta-IN", nextLabel: "हिन्दी" },
+  hi: { name: "हिन्दी", code: "hi-IN", nextLabel: "English" },
+};
+const appLang = () =>
+  LANG_ORDER.includes(localStorage.lang) ? localStorage.lang : "en";
+const trLang = (en, ta, hi, lang = appLang()) =>
+  lang === "ta" ? ta : lang === "hi" ? (hi ?? en) : en;
+const nextAppLang = () =>
+  LANG_ORDER[(LANG_ORDER.indexOf(appLang()) + 1) % LANG_ORDER.length];
+const voiceEnabledMsg = (lang = appLang()) =>
+  trLang(
+    "Voice alerts enabled",
+    "குரல் அறிவிப்பு இயக்கப்பட்டது",
+    "आवाज़ अलर्ट चालू कर दिया गया है।",
+    lang,
+  );
+function cycleLanguage(announce = false) {
+  const next = nextAppLang();
+  localStorage.lang = next;
+  if (announce && localStorage.voice !== "off")
+    speak(
+      trLang(
+        "Voice alerts switched to English.",
+        "குரல் அறிவிப்பு தமிழுக்கு மாற்றப்பட்டது.",
+        "आवाज़ अलर्ट हिन्दी में बदल दिया गया है।",
+        next,
+      ),
+    );
+  render();
+}
+const STOP_LOCAL = {
+  ta: {
+    Tambaram: "தாம்பரம்",
+    Medavakkam: "மேடவாக்கம்",
+    Perumbakkam: "பெரும்பாக்கம்",
+    Sholinganallur: "சோழிங்கநல்லூர்",
+    Velachery: "வேளச்சேரி",
+    Pallikaranai: "பள்ளிக்கரணை",
+    Sithalapakkam: "சித்தலப்பாக்கம்",
+    "SJCE Campus": "எஸ்.ஜே.சி.இ வளாகம்",
+  },
+  hi: {
+    Tambaram: "तांबरम",
+    Medavakkam: "मेडवाक्कम",
+    Perumbakkam: "पेरुम्बाक्कम",
+    Sholinganallur: "शोलिंगनल्लूर",
+    Velachery: "वेलाचेरी",
+    Pallikaranai: "पल्लीकरणई",
+    Sithalapakkam: "सित्तलपाक्कम",
+    "SJCE Campus": "एस.जे.सी.ई परिसर",
+  },
+};
+const localStop = (stop, lang = appLang()) =>
+  STOP_LOCAL[lang]?.[stop] || stop;
+const waitText = (n, atStop, lang = appLang()) => {
+  if (lang === "ta")
+    return atStop
+      ? n === 1
+        ? "ஒரு பயணி ஏறுவதற்காக காத்திருக்கவும்."
+        : n + " பயணிகள் ஏறுவதற்காக காத்திருக்கின்றனர். தயவுசெய்து காத்திருக்கவும்."
+      : n === 1
+        ? "ஒரு பயணி காத்திருக்கிறார்."
+        : n + " பயணிகள் காத்திருக்கின்றனர்.";
+  if (lang === "hi")
+    return atStop
+      ? n === 1
+        ? "कृपया एक यात्री के चढ़ने तक इंतजार करें।"
+        : "कृपया " + n + " यात्रियों के चढ़ने तक इंतजार करें।"
+      : n === 1
+        ? "एक यात्री इंतजार कर रहा है।"
+        : n + " यात्री इंतजार कर रहे हैं।";
+  return atStop
+    ? "Wait for " + n + " passenger" + (n === 1 ? "." : "s.")
+    : n + " passenger" + (n === 1 ? "" : "s") + " waiting.";
+};
+function driverAlertSpeech(body) {
+  const lang = appLang();
+  if (lang === "en") return body;
+  const req = body.match(/^Wait at (.+?) • (\d+) requested pickup\.$/);
+  if (req) {
+    const stop = localStop(req[1], lang),
+      n = Number(req[2]);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் " + waitText(n, false, "ta"),
+      stop + " स्टॉप पर " + waitText(n, false, "hi"),
+      lang,
+    );
+  }
+  const arr = body.match(/^Wait at (.+?) for (\d+) passengers?\.$/);
+  if (arr) {
+    const stop = localStop(arr[1], lang),
+      n = Number(arr[2]);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தை அடைந்துவிட்டோம். " + waitText(n, true, "ta"),
+      "हम " + stop + " स्टॉप पर पहुंच गए हैं। " + waitText(n, true, "hi"),
+      lang,
+    );
+  }
+  const none = body.match(/^(.+?) • No pending pickups\.$/);
+  if (none) {
+    const stop = localStop(none[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் இப்போது காத்திருக்கும் பயணிகள் இல்லை.",
+      stop + " स्टॉप पर अभी कोई यात्री इंतजार नहीं कर रहा है।",
+      lang,
+    );
+  }
+  const boarded = body.match(/^(.+?) • Boarding confirmed$/);
+  if (boarded) {
+    const stop = localStop(boarded[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் பயணிகள் அனைவரும் ஏறிவிட்டனர்.",
+      stop + " स्टॉप पर सभी यात्री चढ़ गए हैं।",
+      lang,
+    );
+  }
+  const departed = body.match(/^(.+?) • Departed$/);
+  if (departed) {
+    const stop = localStop(departed[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்திலிருந்து புறப்படுகிறோம்.",
+      stop + " स्टॉप से प्रस्थान कर रहे हैं।",
+      lang,
+    );
+  }
+  const skipped = body.match(/^(.+?) • Skipped • /);
+  if (skipped) {
+    const stop = localStop(skipped[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தம் தவிர்க்கப்பட்டது.",
+      stop + " स्टॉप छोड़ा गया।",
+      lang,
+    );
+  }
+  const closed = body.match(/^Pickup window closed at (.+?)\.$/);
+  if (closed) {
+    const stop = localStop(closed[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்திற்கான காத்திருப்பு நேரம் முடிந்தது.",
+      stop + " स्टॉप पर इंतजार का समय समाप्त हो गया है।",
+      lang,
+    );
+  }
+  return body;
+}
+function pickSpeechVoice(langCode) {
+  const synth = window.speechSynthesis;
+  if (!synth?.getVoices) return null;
+  const voices = synth.getVoices();
+  if (!voices.length) return null;
+  const target = langCode.toLowerCase();
+  const prefix = target.split("-")[0];
+  const score = (v) => {
+    const vl = (v.lang || "").toLowerCase();
+    const exact = vl === target ? 4 : vl.startsWith(prefix) ? 2 : 0;
+    if (!exact) return 0;
+    return exact + (v.localService ? 1 : 0) + (v.default ? 0.5 : 0);
+  };
+  return (
+    voices
+      .map((v) => [score(v), v])
+      .filter(([s]) => s > 0)
+      .sort((a, b) => b[0] - a[0])[0]?.[1] || null
+  );
+}
+if (window.speechSynthesis?.addEventListener) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.addEventListener("voiceschanged", () =>
+    window.speechSynthesis.getVoices(),
+  );
+}
 function speak(text) {
   if (!window.speechSynthesis) return;
-  const voice = new SpeechSynthesisUtterance(text);
-  voice.lang = localStorage.lang === "ta" ? "ta-IN" : "en-IN";
+  const targetLang = LANG_META[appLang()].code;
+  const utterance = new SpeechSynthesisUtterance(text);
+  const chosen = pickSpeechVoice(targetLang);
+  if (chosen) utterance.voice = chosen;
+  utterance.lang = chosen?.lang || targetLang;
+  if (targetLang !== "en-IN") utterance.rate = 0.95;
   speechSynthesis.cancel();
-  speechSynthesis.speak(voice);
+  speechSynthesis.speak(utterance);
 }
 function notifications() {
   const html = D.messages
@@ -372,7 +558,7 @@ function handleMessages() {
         alert.kind === "pickup" &&
         localStorage.voice !== "off"
       )
-        speak(alert.body);
+        speak(driverAlertSpeech(alert.body));
     }
     store.last = newest;
   }
@@ -443,8 +629,10 @@ function report() {
 
 let map,
   routeLayer,
+  roadStops,
   marker,
   routeKey = "",
+  boardingAnnouncement = null,
   bounds,
   path,
   ready = false;
@@ -461,19 +649,11 @@ function draw(host, stops, padding = [35, 54]) {
     div.innerHTML = "<div></div>";
     host.prepend(div);
     map = L.map(div.firstChild, {
-      attributionControl: false,
       zoomControl: false,
       scrollWheelZoom: false,
       zoomSnap: 0.1,
     });
-    if (D.tiles || localStorage.mapTiles === "yes") {
-      L.control.attribution({ prefix: false }).addTo(map);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-    }
+    RideMap.addBasemap(map, RideMap.streetsEnabled(D.tiles));
     if (U.role !== "driver" && localStorage.locate === "1")
       navigator.geolocation?.getCurrentPosition((p) =>
         L.circleMarker([p.coords.latitude, p.coords.longitude], {
@@ -489,23 +669,31 @@ function draw(host, stops, padding = [35, 54]) {
     host.insertAdjacentHTML(
       "beforeend",
       button(
-        localStorage.mapTiles === "yes" ? "Route only" : "Street map",
+        RideMap.streetsEnabled(D.tiles) ? "Route only" : "Street map",
         "pill maptype",
       ),
     );
     const tiles = $(".maptype");
     tiles.id = "tiles";
-    tiles.hidden = D.tiles;
     bind(tiles, () => {
-      localStorage.mapTiles = localStorage.mapTiles === "yes" ? "no" : "yes";
+      localStorage.mapTiles = RideMap.streetsEnabled(D.tiles) ? "no" : "yes";
       location.reload();
     });
   }
   const pts = stops.map((s) => D.points[s]);
-  if (routeKey !== stops.join("|")) {
-    routeKey = stops.join("|");
+  const key = JSON.stringify([stops, pts]);
+  if (routeKey !== key) {
+    routeKey = key;
     routeLayer.clearLayers();
-    bounds = L.latLngBounds(pts);
+    const road = RideMap.drawRoad(
+      routeLayer,
+      pts,
+      U.role === "driver" ? "#1967d2" : "#1a73e8",
+      6,
+      { borderColor: U.role === "driver" ? "#0d47a1" : "#174ea6" },
+    );
+    roadStops = road.stops;
+    bounds = L.latLngBounds([...road.line, ...roadStops]);
     map.fitBounds(bounds, {
       padding,
       maxZoom: 15,
@@ -514,27 +702,29 @@ function draw(host, stops, padding = [35, 54]) {
         ? { paddingTopLeft: [42, 180], paddingBottomRight: [42, 95] }
         : {}),
     });
-    L.polyline(pts, { color: "white", weight: 10 }).addTo(routeLayer);
-    L.polyline(pts, {
-      color: U.role === "driver" ? "#193666" : "#123c32",
-      weight: 5,
-      lineJoin: "round",
-    }).addTo(routeLayer);
-    pts.forEach((p, i) => {
+    road.stops.forEach((p, i) => {
       const mine = stops[i] === U.stop,
-        selected = mine || i === 0 || i === pts.length - 1;
+        origin = i === 0,
+        dest = i === pts.length - 1,
+        selected = mine || origin || dest;
       L.circleMarker(p, {
-        radius: mine ? 9 : 6,
-        fillColor: mine ? "#ffda51" : "white",
+        radius: mine ? 9 : dest ? 8 : origin ? 7 : 5.5,
+        fillColor: mine ? "#fbbc04" : dest ? "#ea4335" : "#ffffff",
         fillOpacity: 1,
-        color: "#123c32",
-        weight: 3,
+        color: mine
+          ? "#202124"
+          : dest
+            ? "#ffffff"
+            : origin
+              ? "#188038"
+              : "#174ea6",
+        weight: dest ? 2.5 : 3,
       })
         .addTo(routeLayer)
         .bindTooltip(esc(stops[i]), {
           permanent: selected,
-          direction: i === 0 ? "bottom" : "top",
-          offset: [0, i === 0 ? 8 : -8],
+          direction: origin ? "bottom" : "top",
+          offset: [0, origin ? 8 : -8],
           className: mine ? "mine" : "",
         });
     });
@@ -542,9 +732,9 @@ function draw(host, stops, padding = [35, 54]) {
   if (T && !["ended", "complete"].includes(T.phase)) {
     const pos = T.gps
       ? [T.lat, T.lon]
-      : pts[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
+      : roadStops[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
     if (T.fresh && (!marker || !map.getBounds().contains(pos)))
-      map.fitBounds(L.latLngBounds([...pts, pos]), { padding, animate: false });
+      map.fitBounds(L.latLngBounds([bounds.getSouthWest(), bounds.getNorthEast(), pos]), { padding, animate: false });
     if (!marker)
       marker = L.marker(pos, {
         icon: L.divIcon({
@@ -952,12 +1142,18 @@ function selectPath() {
   );
   return dir === "home" ? path.reverse() : path;
 }
-function startTrip() {
-  return update("start", { bus: busNo, routes: selected });
+async function startTrip() {
+  store.sharing = "on";
+  try {
+    return await update("start", { bus: busNo, routes: selected });
+  } catch (err) {
+    store.sharing = "off";
+    throw err;
+  }
 }
 function drivers() {
-  const ta = localStorage.lang === "ta",
-    tr = (en, tamil) => (ta ? tamil : en);
+  const lang = appLang(),
+    tr = (en, tamil, hindi) => trLang(en, tamil, hindi, lang);
   if (T && page !== (T.phase === "complete" ? "end" : "live"))
     return location.replace(url(T.phase === "complete" ? "end" : "live"));
   if (!T && ["end", "live"].includes(page))
@@ -970,13 +1166,10 @@ function drivers() {
     busy = selected.some((x) => D.taken.includes(x));
   const requested = D.requests.filter((r) => selected.includes(r.route));
   if (page === "driver") {
-    put($("#greeting-text"), tr("Hello, ", "வணக்கம், ") + U.name);
+    put($("#greeting-text"), tr("Hello, ", "வணக்கம், ", "नमस्ते, ") + U.name);
     $("header img").src = "/assets/898418.png";
-    bind($("header button"), () => {
-      localStorage.lang = ta ? "en" : "ta";
-      render();
-    });
-    put($("#home-lang-badge"), ta ? "English" : "தமிழ்");
+    bind($("header button"), () => cycleLanguage(true));
+    put($("#home-lang-badge"), LANG_META[lang].nextLabel);
     bell(all("header button")[1]);
     put($("#active-bus-no"), "BUS NO. " + busNo);
     put($("#active-bus-plate"), D.buses[busNo]);
@@ -1048,23 +1241,26 @@ function drivers() {
       (a) => !a.closest(".leaflet-container"),
     );
     start.classList.toggle("disabled", busy);
-    put(start.lastElementChild, tr("START TRIP", "பயணம் தொடங்கு"));
+    put(start.lastElementChild, tr("START TRIP", "பயணம் தொடங்கு", "यात्रा शुरू करें"));
     bind(start, startTrip);
     put(
       choose.lastElementChild,
-      tr("SELECT OR CHANGE ROUTE", "வழியைத் தேர்ந்தெடுக்கவும்"),
+      tr(
+        "SELECT OR CHANGE ROUTE",
+        "வழியைத் தேர்ந்தெடுக்கவும்",
+        "रूट चुनें या बदलें",
+      ),
     );
     choose.href = url("routes");
     const [voice, emergency] = all("footer button");
     put(
       $("#home-voice-label"),
-      tr("Voice alerts", "குரல் அறிவிப்பு") +
+      tr("Voice alerts", "குரல் அறிவிப்பு", "आवाज़ अलर्ट") +
         (localStorage.voice === "off" ? " · OFF" : " · ON"),
     );
     bind(voice, () => {
       localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on")
-        speak(tr("Voice alerts enabled", "குரல் அறிவிப்பு இயக்கப்பட்டது"));
+      if (localStorage.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     bind(emergency, report);
@@ -1131,8 +1327,24 @@ function drivers() {
     put(covered.lastElementChild, T.covered);
     const check = $("#confirm-empty-btn"),
       end = $("#end-trip-link");
+    const endSpeech = tr(
+      "Final stop reached. Please check that the bus is empty before ending the trip.",
+      "இறுதி நிறுத்தத்தை அடைந்துவிட்டோம். பயணத்தை முடிக்கும் முன் பேருந்தில் யாரும் இல்லை என்பதை உறுதிப்படுத்தவும்.",
+      "अंतिम स्टॉप आ गया है। यात्रा समाप्त करने से पहले कृपया सुनिश्चित करें कि बस खाली है।",
+    );
+    if (voiceKey !== endSpeech && localStorage.voice !== "off")
+      speak(endSpeech);
+    voiceKey = endSpeech;
     bind(check, () => {
       confirmed = !confirmed;
+      if (confirmed && localStorage.voice !== "off")
+        speak(
+          tr(
+            "Bus confirmed empty. You can end the trip now.",
+            "பேருந்து காலியாக இருப்பது உறுதி செய்யப்பட்டது. இப்போது பயணத்தை முடிக்கலாம்.",
+            "बस खाली होने की पुष्टि हो गई है। अब आप यात्रा समाप्त कर सकते हैं।",
+          ),
+        );
       render();
     });
     check.setAttribute("aria-pressed", confirmed);
@@ -1146,6 +1358,11 @@ function drivers() {
     bind(end, async () => {
       if (confirmed) {
         store.routes = "[]";
+        store.sharing = "off";
+        if (gpsWatch !== null) {
+          navigator.geolocation.clearWatch(gpsWatch);
+          gpsWatch = null;
+        }
         await update("end", { empty: confirmed });
       }
     });
@@ -1231,14 +1448,42 @@ function live(tr) {
     : "#57647a";
   const [audio, inbox] = all("button", top);
   bell(inbox);
-  const speech = tr(
+  const baseSpeech = tr(
     (arrived ? "At " : "Next stop, ") +
       s +
-      (total ? ". Wait for " + total + " passengers." : ""),
-    (arrived ? "நிறுத்தம் " : "அடுத்த நிறுத்தம் ") +
-      s +
-      (total ? " பயணிகள் " + total + " பேருக்காக காத்திருக்கவும்" : ""),
+      (total ? ". " + waitText(total, arrived, "en") : "."),
+    arrived
+      ? localStop(s, "ta") +
+        " நிறுத்தத்தை அடைந்துவிட்டோம்." +
+        (total ? " " + waitText(total, true, "ta") : "")
+      : "அடுத்த நிறுத்தம், " +
+        localStop(s, "ta") +
+        "." +
+        (total ? " " + waitText(total, false, "ta") : ""),
+    arrived
+      ? "हम " +
+        localStop(s, "hi") +
+        " स्टॉप पर पहुंच गए हैं।" +
+        (total ? " " + waitText(total, true, "hi") : "")
+      : "अगला स्टॉप, " +
+        localStop(s, "hi") +
+        "।" +
+        (total ? " " + waitText(total, false, "hi") : ""),
   );
+  const boardedStop = boardingAnnouncement;
+  if (boardedStop && boardedStop !== s) boardingAnnouncement = null;
+  const speech =
+    boardedStop && boardedStop !== s
+      ? tr(
+          "Boarding confirmed at " + boardedStop + ". " + baseSpeech,
+          localStop(boardedStop, "ta") +
+            " நிறுத்தத்தில் பயணிகள் அனைவரும் ஏறிவிட்டனர். " +
+            baseSpeech,
+          localStop(boardedStop, "hi") +
+            " स्टॉप पर सभी यात्री चढ़ गए हैं। " +
+            baseSpeech,
+        )
+      : baseSpeech;
   if (voiceKey !== speech && localStorage.voice !== "off") speak(speech);
   voiceKey = speech;
   bind(audio, () => speak(speech));
@@ -1253,24 +1498,37 @@ function live(tr) {
     arrived ? "At stop" : total ? "Pickup requested" : "No requests",
   );
   const arrive = $("a", banner);
-  put(arrive, arrived ? tr("Depart", "புறப்படு") : tr("Arrive", "வருகை"));
+  put(
+    arrive,
+    arrived
+      ? tr("Depart", "புறப்படு", "प्रस्थान")
+      : tr("Arrive", "வருகை", "पहुंचे"),
+  );
   arrive.classList.toggle("disabled", !!T.deadline);
   arrive.style.padding = "12px";
   bind(arrive, () => update(arrived ? "depart" : "arrive"));
   card.hidden = arrived || !total;
   wait.hidden = !arrived || !T.deadline;
   if (!card.hidden) {
-    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} students · ${count.teacher} teachers</p>`;
+    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்", "रुकें")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} students · ${count.teacher} teachers</p>`;
   }
   if (!wait.hidden) {
-    put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ") + s);
+    put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ", "रुकें ") + s);
     put(all("span", wait)[1], total + " pickup requests");
     const [board, cont] = all("button", wait);
-    put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்"));
-    put(cont, tr("Stop list", "நிறுத்தங்கள்"));
+    put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்", "सभी चढ़ गए"));
+    put(cont, tr("Stop list", "நிறுத்தங்கள்", "स्टॉप सूची"));
     cont.disabled = false;
     bind(cont, () => $("#tools button:nth-child(2)").click());
-    bind(board, () => update("depart", { boarded: true }));
+    bind(board, async () => {
+      boardingAnnouncement = s;
+      try {
+        await update("depart", { boarded: true });
+      } catch (err) {
+        boardingAnnouncement = null;
+        throw err;
+      }
+    });
     tick();
   }
   const box = $("main section"),
@@ -1312,9 +1570,9 @@ function live(tr) {
   );
 
   const [cap, skip, emergency] = all("main>div:not(#tools)>button");
-  put(cap, tr("CAPACITY", "இடம்"));
-  put(skip, tr("SKIP STOP", "தவிர்"));
-  put(emergency, tr("EMERGENCY", "அவசரம்"));
+  put(cap, tr("CAPACITY", "இடம்", "क्षमता"));
+  put(skip, tr("SKIP STOP", "தவிர்", "स्टॉप छोड़ें"));
+  put(emergency, tr("EMERGENCY", "அவசரம்", "आपातकाल"));
   bind(cap, () =>
     choices(
       "Bus capacity",
@@ -1338,8 +1596,8 @@ window.addEventListener("pageshow", (e) => {
 // Keep the ride mounted while switching tabs so GPS and the wait timer continue.
 function driverNavigation() {
   if (U?.role !== "driver") return;
-  const tamil = localStorage.lang === "ta";
-  const label = (en, ta) => (tamil ? ta : en);
+  const lang = appLang();
+  const label = (en, ta, hi) => trLang(en, ta, hi, lang);
   if (!$("#driver-tabs")) {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -1388,26 +1646,18 @@ function driverNavigation() {
     );
     window.addEventListener("hashchange", show);
     bind($("#driver-logout"), signout);
-    bind($("#driver-language"), () => {
-      localStorage.lang = localStorage.lang === "ta" ? "en" : "ta";
-      render();
-    });
+    bind($("#driver-language"), () => cycleLanguage(true));
     bind($("#driver-sound"), () => {
       localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on")
-        speak(
-          localStorage.lang === "ta"
-            ? "குரல் அறிவிப்பு இயக்கப்பட்டது"
-            : "Voice alerts enabled",
-        );
+      if (localStorage.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     show();
   }
   const tabs = all("#driver-tabs b");
-  put(tabs[0], label("Ride", "பயணம்"));
-  put(tabs[1], label("Profile", "சுயவிவரம்"));
-  put($("#driver-account h1"), label("My profile", "என் சுயவிவரம்"));
+  put(tabs[0], label("Ride", "பயணம்", "यात्रा"));
+  put(tabs[1], label("Profile", "சுயவிவரம்", "प्रोफ़ाइल"));
+  put($("#driver-account h1"), label("My profile", "என் சுயவிவரம்", "मेरा प्रोफ़ाइल"));
   bell($(".account-top button"));
   const portrait = $(".portrait");
   if (!portrait.childNodes.length) {
@@ -1416,32 +1666,32 @@ function driverNavigation() {
   put($(".identity h2"), U.name);
   put(
     $(".identity p"),
-    label("Bus driver", "பேருந்து ஓட்டுநர்") + " · SJCE Transport",
+    label("Bus driver", "பேருந்து ஓட்டுநர்", "बस चालक") + " · SJCE Transport",
   );
   const bus = T?.bus || busNo,
     direction = T?.direction || dir;
   const items = [
-    ["call", label("Phone number", "தொலைபேசி"), U.id],
+    ["call", label("Phone number", "தொலைபேசி", "फ़ोन नंबर"), U.id],
     [
       "directions_bus",
-      label(T ? "Current bus" : "Selected bus", "பேருந்து"),
+      label(T ? "Current bus" : "Selected bus", "பேருந்து", "बस"),
       bus + " · " + D.buses[bus],
     ],
     [
       "route",
-      label("Direction", "திசை"),
+      label("Direction", "திசை", "दिशा"),
       direction === "college"
-        ? label("Towards College", "கல்லூரி நோக்கி")
-        : label("Towards Home", "வீடு நோக்கி"),
+        ? label("Towards College", "கல்லூரி நோக்கி", "कॉलेज की ओर")
+        : label("Towards Home", "வீடு நோக்கி", "घर की ओर"),
     ],
     [
       "schedule",
-      label("Trip status", "பயண நிலை"),
+      label("Trip status", "பயண நிலை", "यात्रा स्थिति"),
       T
         ? T.phase === "complete"
-          ? label("Final check", "இறுதி சரிபார்ப்பு")
-          : label("On trip", "பயணத்தில்")
-        : label("Off trip", "பயணம் இல்லை"),
+          ? label("Final check", "இறுதி சரிபார்ப்பு", "अंतिम जांच")
+          : label("On trip", "பயணத்தில்", "यात्रा पर")
+        : label("Off trip", "பயணம் இல்லை", "यात्रा बंद"),
     ],
   ];
   const row = (icon, caption, value) =>
@@ -1450,18 +1700,18 @@ function driverNavigation() {
     .map((x) => "<div>" + row(...x) + "</div>")
     .join("");
   $("#driver-language").innerHTML =
-    row("translate", label("Language", "மொழி"), tamil ? "தமிழ்" : "English") +
+    row("translate", label("Language", "மொழி", "भाषा"), LANG_META[lang].name) +
     ic("chevron_right");
   const voice = localStorage.voice !== "off";
   $("#driver-sound").setAttribute("aria-pressed", voice);
   $("#driver-sound").innerHTML =
     row(
       voice ? "volume_up" : "volume_off",
-      label("Voice alerts", "குரல் அறிவிப்பு"),
-      voice ? label("On", "ஆம்") : label("Off", "இல்லை"),
+      label("Voice alerts", "குரல் அறிவிப்பு", "आवाज़ अलर्ट"),
+      voice ? label("On", "ஆம்", "चालू") : label("Off", "இல்லை", "बंद"),
     ) + ic(voice ? "toggle_on" : "toggle_off");
   $("#driver-logout").innerHTML =
-    ic("logout") + " " + label("Sign out", "வெளியேறு");
+    ic("logout") + " " + label("Sign out", "வெளியேறு", "साइन आउट");
 }
 
 function render() {

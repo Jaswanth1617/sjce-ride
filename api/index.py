@@ -230,25 +230,14 @@ def app(environ, start_response):
         "op", [environ["PATH_INFO"].split("/")[-1]]
     )[0]
     try:
-        if op == "health":
+        if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
             result = {
                 "service": "SJCE Ride",
                 "storage": bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
                 "roles": 4,
             }
         else:
-            ride.require(
-                environ["REQUEST_METHOD"] == "POST"
-                and environ.get("CONTENT_TYPE", "").split(";")[0] == "application/json",
-                "Expected a JSON POST.",
-                405,
-            )
-            size = int(environ.get("CONTENT_LENGTH") or 0)
-            ride.require(0 <= size <= 16384, "Invalid payload.", 413)
-            data = environ["wsgi.input"].read(size or 16385)
-            ride.require(len(data) <= 16384, "Payload too large.", 413)
-            payload = json.loads(data)
-            ride.require(type(payload) == dict, "Invalid payload.")
+            payload = server.read_json(environ, bounded_stream=True)
             result = run(op, payload, environ)
     except ride.Problem as e:
         code = e.status

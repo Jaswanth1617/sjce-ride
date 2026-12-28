@@ -123,6 +123,7 @@ def state(c, u, scope):
             t["riders"] = len(ride.audience(c, t))
         data.update(
             trips=trips,
+            tiles=ride.street_tiles_enabled(),
             buses=net["buses"],
             points=net["stops"],
             slots=net["slots"],

@@ -44,6 +44,8 @@ Set up a separate local setup key using the [server guide](shared/README.md). Us
 
 Open [student, teacher and driver sign-in](http://127.0.0.1:8765/) or [admin sign-in](http://127.0.0.1:8765/admin). Both use the same local SQLite database. Press Ctrl+C to stop the server.
 
+Open [backend health](http://127.0.0.1:8765/api/health) to check that the local server can read its database. The portals send JSON objects to `POST /api/<action>`. For example, `POST /api/config` with `{}` returns the active mode. Sign-in returns a token that the portals send as `Authorization: Bearer <token>` for trip and office operations.
+
 Run the automated tests with `python -m unittest -v`. The tests use isolated databases.
 
 ## Guides
