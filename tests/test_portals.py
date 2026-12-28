@@ -65,3 +65,29 @@ class PortalLayoutTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path)[0], 404)
+
+    def test_map_tiles_are_allowed_by_content_security_policy(self):
+        response = []
+        server.app(
+            {"PATH_INFO": "/", "REQUEST_METHOD": "GET"},
+            lambda status, headers: response.append(dict(headers)),
+        )
+        policy = response[0]["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", policy)
+        self.assertIn("connect-src 'self' https://tiles.openfreemap.org", policy)
+        self.assertIn("img-src 'self' data: https://tiles.openfreemap.org", policy)
+
+    def test_map_pages_load_maplibre_stylesheet(self):
+        pages = [
+            server.ROOT / "admin_portal/frontend/admin.html",
+            *(
+                server.ROOT / f"student_teacher_driver/frontend/views/{name}.html"
+                for name in ("driver", "home", "live", "routes")
+            ),
+        ]
+        for page in pages:
+            with self.subTest(page=page.name):
+                self.assertIn(
+                    b'href="/assets/openfreemap/maplibre-gl.css"',
+                    page.read_bytes(),
+                )

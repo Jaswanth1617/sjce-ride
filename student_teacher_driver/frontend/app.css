@@ -217,21 +217,48 @@ dialog h2,
 .mapwrap .leaflet-container {
   height: 100%;
   width: 100%;
-  background-color: #eaf1ee;
+  background-color: #f3f1ec;
   background-image:
     linear-gradient(91deg, transparent 48%, #ffffffd9 48% 52%, transparent 52%),
     linear-gradient(transparent 48%, #ffffffd9 48% 52%, transparent 52%);
   background-size: 105px 96px;
 }
+.map-mode-btn {
+  background: #fffffffa;
+  color: #202124;
+  border: 1px solid #0000001f;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font: 600 11px Inter, sans-serif;
+  box-shadow: 0 2px 6px #00000033;
+  cursor: pointer;
+}
+.map-mode-btn:hover {
+  background: #f1f3f4;
+}
+.route-arrow {
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+.route-arrow svg {
+  display: block;
+  filter: drop-shadow(0 0 1px #0d47a1aa);
+}
 .leaflet-tooltip {
   font: 600 11px Inter;
-  border: none;
+  border: 1px solid #00000012;
   border-radius: 12px;
   padding: 4px 9px;
+  color: #202124;
+  background: #fffffffa;
+  box-shadow: 0 2px 6px #20212426;
 }
 .leaflet-tooltip.mine {
-  background: #ffda51;
-  color: #142f26;
+  background: #fbbc04;
+  color: #202124;
+  border-color: #b0600044;
+  font-weight: 700;
 }
 .busicon {
   background: #ffcc30;

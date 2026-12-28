@@ -384,7 +384,7 @@ function mapCard(tall) {
     .slice(0, 4)
     .map(([key, value]) => `<span><b class="${value}"></b>${key}</span>`)
     .join("")}</div>
- <p>${list.length ? "Only fresh GPS positions are plotted. Dotted lines connect scheduled stops." : "Showing scheduled routes. No matching live trips."}</p>`;
+ <p>${list.length ? "Lines show planned road routes. Bus markers show the latest fresh GPS positions." : "Showing scheduled routes. No matching live trips."}</p>`;
   const summary =
     !tall && t
       ? `<div class="item"><div class="row"><h3>Bus ${t.bus} · ${esc(t.name)}</h3>${tag(status(t), colors[status(t)])}</div><div class="row"><p>${esc(t.path[t.idx])} · ${t.fresh ? "Live GPS" : "GPS unavailable"}</p>${btn("fleet", "View details", "dark", t.id)}</div></div>`
@@ -392,7 +392,7 @@ function mapCard(tall) {
   return card(
     tall ? "Fleet map" : "Live Fleet Tracking",
     `<div class="stack tight">${controls}${summary}</div>`,
-    `<div class="line">${btn("center", "Fit routes")}${btn("tiles", localStorage.mapTiles === "yes" ? "Route only" : "Street map")}</div>`,
+    `<div class="line">${btn("center", "Fit routes")}${btn("tiles", RideMap.streetsEnabled(data.tiles) ? "Route only" : "Street map")}</div>`,
   );
 }
 function draw(old) {
@@ -409,43 +409,45 @@ function draw(old) {
   }
   if (map) map.remove();
   mapKey = key;
-  map = L.map("map", { scrollWheelZoom: false, attributionControl: false });
-  if (localStorage.mapTiles === "yes") {
-    L.control.attribution({ prefix: false }).addTo(map);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "© OpenStreetMap contributors",
-    }).addTo(map);
-  }
+  map = L.map("map", { scrollWheelZoom: false });
+  RideMap.addBasemap(map, RideMap.streetsEnabled(data.tiles));
   const paths = list.length
     ? list.map((t) => t.path)
     : Object.values(data.routes);
   const coords = [];
-  paths.forEach((path, j) =>
-    L.polyline(
+  const stops = new Map();
+  const routePalette = [
+    ["#1a73e8", "#174ea6"],
+    ["#188038", "#0d652d"],
+    ["#e37400", "#b06000"],
+  ];
+  paths.forEach((path, j) => {
+    const [color, borderColor] = routePalette[j % routePalette.length];
+    const road = RideMap.drawRoad(
+      map,
       path.map((s) => data.points[s]),
-      {
-        color: ["#243447", "#697bad", "#43987d"][j % 3],
-        dashArray: "6 6",
-        weight: 3,
-      },
-    ).addTo(map),
-  );
-  for (const s of new Set(paths.flat())) {
-    const pos = data.points[s];
+      color,
+      4.5,
+      { borderColor, arrowSpacing: 2600 },
+    );
+    coords.push(...road.line);
+    path.forEach((name, i) => stops.set(name, road.stops[i]));
+  });
+  for (const [s, pos] of stops) {
     coords.push(pos);
+    const campus = s === "SJCE Campus";
     L.circleMarker(pos, {
-      radius: 5,
-      color: "#425474",
-      weight: 2,
+      radius: campus ? 7 : 5,
+      color: campus ? "#ffffff" : "#174ea6",
+      weight: 2.5,
       fillOpacity: 1,
-      fillColor: "white",
+      fillColor: campus ? "#ea4335" : "#ffffff",
     })
       .addTo(map)
       .bindTooltip(esc(s), {
         permanent: true,
         direction: "top",
-        offset: [0, -4],
+        offset: [0, -5],
         className: "stop",
       });
   }
@@ -467,10 +469,12 @@ function draw(old) {
       });
   }
   map.routes = coords;
-  map.fitBounds(coords, { padding: [55, 45], maxZoom: 15 });
-  map.on("resize", () =>
-    map?.fitBounds(coords, { padding: [55, 45], maxZoom: 15 }),
-  );
+  if (coords.length) {
+    map.fitBounds(coords, { padding: [55, 45], maxZoom: 15 });
+    map.on("resize", () =>
+      map?.fitBounds(coords, { padding: [55, 45], maxZoom: 15 }),
+    );
+  }
 }
 function fleet() {
   const list = buses(),
@@ -907,7 +911,7 @@ document.addEventListener("click", async (e) => {
     if (act === "center")
       return map.fitBounds(map.routes, { padding: [45, 40] });
     if (act === "tiles") {
-      localStorage.mapTiles = localStorage.mapTiles === "yes" ? "no" : "yes";
+      localStorage.mapTiles = RideMap.streetsEnabled(data.tiles) ? "no" : "yes";
       render();
       return;
     }

@@ -238,6 +238,21 @@ def counts(c, t):
     }
 
 
+def street_tiles_enabled():
+    return os.getenv("RIDE_TILES", "1") == "1"
+
+
+def itinerary(routes, direction):
+    path = ROUTES[routes[0]][:]
+    for route in routes[1:]:
+        stops = ROUTES[route]
+        for i, stop in enumerate(stops):
+            if stop not in path:
+                common = next(s for s in stops[i + 1:] if s in path)
+                path.insert(path.index(common), stop)
+    return path[::-1] if direction == "home" else path
+
+
 def start(c, u, p):
     routes = p["routes"]
     require(
@@ -263,15 +278,7 @@ def start(c, u, p):
         409,
     )
     day = DAY(now())
-    # Insert additional route prefixes before their first common stop.
-    path = ROUTES[routes[0]][:]
-    for r in routes[1:]:
-        for j, s in enumerate(ROUTES[r]):
-            if s not in path:
-                common = next(x for x in ROUTES[r][j + 1 :] if x in path)
-                path.insert(path.index(common), s)
-    if direction == "home":
-        path.reverse()
+    path = itinerary(routes, direction)
     try:
         num = c.execute(
             """INSERT INTO trips(driver,day,direction,slot,bus,path,started,updated)
@@ -569,7 +576,7 @@ def snapshot(c, u, direction):
         demo=DEMO,
         slots=SLOTS,
         office=os.getenv("RIDE_OFFICE_PHONE", ""),
-        tiles=os.getenv("RIDE_TILES", "0") == "1",
+        tiles=street_tiles_enabled(),
     )
     if t:
         if t["phase"] == "complete":
