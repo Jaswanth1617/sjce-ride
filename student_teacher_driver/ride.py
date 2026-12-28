@@ -4,6 +4,7 @@ import json, os, sqlite3, re, math, secrets, hashlib, time, datetime as dt
 from pathlib import Path
 from contextlib import contextmanager
 from contextvars import ContextVar
+from shared import security
 
 REQUEST_DB = ContextVar("request_db", default=None)
 
@@ -68,10 +69,28 @@ def init():
         DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as c:
         c.executescript((ROOT / "shared/schema.sql").read_text())
+        cols = {r[1] for r in c.execute("PRAGMA table_info(trips)")}
+        if "gps_ts" not in cols:
+            c.execute("ALTER TABLE trips ADD COLUMN gps_ts REAL")
+        scols = {r[1] for r in c.execute("PRAGMA table_info(sessions)")}
+        if "created" not in scols:
+            c.execute("ALTER TABLE sessions ADD COLUMN created INTEGER")
+        if "ip" not in scols:
+            c.execute("ALTER TABLE sessions ADD COLUMN ip TEXT DEFAULT ''")
+        if "device" not in scols:
+            c.execute("ALTER TABLE sessions ADD COLUMN device TEXT DEFAULT ''")
+        ccols = {r[1] for r in c.execute("PRAGMA table_info(case_state)")}
+        if "verified_by" not in ccols:
+            c.execute("ALTER TABLE case_state ADD COLUMN verified_by TEXT REFERENCES administrators")
+        if "verified_at" not in ccols:
+            c.execute("ALTER TABLE case_state ADD COLUMN verified_at INTEGER")
+        security.cleanup_stale_data(c, now())
         require(
             not one(c, "SELECT uid FROM administrators WHERE secret IS NULL"),
             "Use a separate database for college accounts.",
         )
+    if REQUEST_DB.get() is None and DB.exists():
+        security.secure_file_mode(DB)
 
 
 def network(c):
@@ -386,17 +405,49 @@ def driver_action(c, t, action, p):
         return
     require(phase in ("moving", "waiting"), "Trip is complete.")
     if action == "gps":
-        lat, lon, acc = [float(p[k]) for k in ("lat", "lon", "accuracy")]
         require(
-            -90 <= lat <= 90 and -180 <= lon <= 180 and 0 <= acc <= 5000,
-            "Invalid location.",
+            security.LIMITER.allow("gps", f"{t['driver']}:{t['id']}", 30, 60, now()),
+            "Too many location updates. Please slow down.",
+            429,
         )
-        require(abs(float(p["timestamp"]) - now()) <= 45, "Location expired.")
+        net = network(c)
+        if os.getenv("RIDE_SHIFT_ENFORCE") == "1":
+            slot_time = net.get("slots", {}).get(t["direction"])
+            if slot_time and not security.within_shift_window(slot_time, now(), IST):
+                security.audit(
+                    c,
+                    "gps_outside_shift",
+                    actor=t["driver"],
+                    target=f"trip:{t['id']}",
+                    severity="warn",
+                    details=f"slot={slot_time}",
+                )
+                raise Problem("Location updates are only accepted during your shift window.", 403)
+        try:
+            lat, lon, acc, fix_ts = security.validate_gps_fix(
+                p, t, net.get("stops", {}), now()
+            )
+        except ValueError as err:
+            msg = str(err)
+            if "jump" in msg.lower() or "outside" in msg.lower() or "replayed" in msg.lower():
+                security.audit(
+                    c,
+                    "gps_anomaly",
+                    actor=t["driver"],
+                    target=f"trip:{t['id']}",
+                    severity="high" if "jump" in msg.lower() else "warn",
+                    details=msg,
+                )
+                if "jump" in msg.lower():
+                    security.check_suspicious_burst(
+                        c, "gps_anomaly", actor=t["driver"], now_ts=now(), revoke_sessions=False
+                    )
+            raise Problem(msg, 400)
         c.execute(
-            "UPDATE trips SET lat=?,lon=?,accuracy=?,gps=? WHERE id=?",
-            (lat, lon, acc, now(), t["id"]),
+            "UPDATE trips SET lat=?,lon=?,accuracy=?,gps=?,gps_ts=? WHERE id=?",
+            (lat, lon, acc, now(), fix_ts, t["id"]),
         )
-        dist = distance([lat, lon], network(c)["stops"][t["path"][t["idx"]]])
+        dist = distance([lat, lon], net["stops"][t["path"][t["idx"]]])
         if acc <= 50 and phase == "moving" and dist <= 85:
             event(c, t, "GPS arrival")
             arrive(c, t)
@@ -619,8 +670,9 @@ def snapshot(c, u, direction):
             points={s: POINTS[s] for s in (t["path"] if t else plan)},
         )
         if t:
-            t.pop("driver")
-            t.pop("deadline")
+            t.pop("driver", None)
+            t.pop("deadline", None)
+            t.pop("gps_ts", None)
             if t["phase"] == "ended":
                 t["lat"] = t["lon"] = t["gps"] = None
                 t["fresh"] = False
@@ -651,24 +703,78 @@ def operate(c, token, action, p):
     require(u, "Sign in to continue.", 401)
     if action == "logout":
         c.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
+        security.audit(c, "logout", actor=u["id"], details=u["role"])
         return {}
+    if action == "devices":
+        current_hash = digest(token)
+        items = [
+            dict(
+                id=r[0],
+                created=r[1],
+                expires=r[2],
+                ip=r[3],
+                device=r[4] or "Browser",
+                current=(r[5] == current_hash),
+            )
+            for r in c.execute(
+                """SELECT rowid, created, expires, ip, device, token FROM sessions
+                   WHERE uid=? AND expires>? ORDER BY COALESCE(created,0) DESC, rowid DESC""",
+                (u["id"], now()),
+            )
+        ]
+        return {"devices": items}
+    if action == "revoke-device":
+        if p.get("all") is True:
+            c.execute(
+                "DELETE FROM sessions WHERE uid=? AND token!=?",
+                (u["id"], digest(token)),
+            )
+        else:
+            sid = p.get("id")
+            require(type(sid) == int and sid > 0, "Invalid device reference.")
+            deleted = c.execute(
+                "DELETE FROM sessions WHERE rowid=? AND uid=?", (sid, u["id"])
+            ).rowcount
+            require(deleted > 0, "Device session not found.", 404)
+        security.audit(c, "device_revoked", actor=u["id"], details=f"all={p.get('all') is True}")
+        return {"ok": True}
     if u["role"] == "admin":
         from admin_portal import admin
 
         return admin.operate(c, u, action, p)
-    require(not action.startswith("admin-"), "Office access required.", 403)
+    if action.startswith("admin-"):
+        security.audit(
+            c,
+            "unauthorized_admin_access",
+            actor=u["id"],
+            target=action,
+            severity="high",
+            details=u["role"],
+        )
+        security.check_suspicious_burst(
+            c, "unauthorized_admin_access", actor=u["id"], now_ts=now(), revoke_sessions=False
+        )
+        raise Problem("Office access required.", 403)
 
     direction = p.get("direction", "college")
     require(direction in ("college", "home"), "Choose a direction.")
     t = get_trip(c, u, direction)
     expire(c, t)
     if action == "read":
+        last = p.get("last")
+        require(type(last) == int and last >= 0, "Invalid message reference.")
         c.execute(
             "UPDATE messages SET seen=1 WHERE uid=? AND id<=?",
-            (u["id"], int(p["last"])),
+            (u["id"], last),
         )
     elif action == "report":
-        kind, details = p["kind"], p["details"].strip()
+        require(
+            security.LIMITER.allow("report", u["id"], 6, 300, now()),
+            "Too many reports submitted. Please wait a few minutes.",
+            429,
+        )
+        kind = p.get("kind")
+        details = security.clean_text(p.get("details"), 1, 1200)
         allowed = (
             [
                 "Accident",
@@ -683,7 +789,7 @@ def operate(c, token, action, p):
             else ["Stop change", "Pickup issue", "Safety", "Overcrowding", "Other"]
         )
         require(
-            kind in allowed and 0 < len(details) <= 1200,
+            kind in allowed and details is not None,
             "Choose a category and add details.",
         )
         fresh = t and t["gps"] and now() - t["gps"] <= 45 and t["phase"] != "ended"
@@ -724,11 +830,19 @@ def operate(c, token, action, p):
         return {"id": rid}
     elif action == "pickup":
         require(u["role"] != "driver", "Rider access required.", 403)
-        require(
-            "stop" not in p or p["stop"] == u["stop"],
-            "Only your assigned stop is permitted.",
-            403,
-        )
+        if "stop" in p and p["stop"] != u["stop"]:
+            security.audit(
+                c,
+                "idor_stop_attempt",
+                actor=u["id"],
+                target=str(p.get("stop"))[:60],
+                severity="high",
+                details=f"assigned={u['stop']}",
+            )
+            security.check_suspicious_burst(
+                c, "idor_stop_attempt", actor=u["id"], now_ts=now(), revoke_sessions=True
+            )
+            raise Problem("Only your assigned stop is permitted.", 403)
         pickup(c, u, t, direction, p["status"])
     elif action == "prefs":
         require(u["role"] != "driver", "Rider access required.", 403)
@@ -757,7 +871,19 @@ def operate(c, token, action, p):
         )
         u = one(c, "SELECT * FROM users WHERE id=?", u["id"])
     elif action != "state":
-        require(u["role"] == "driver", "Driver access required.", 403)
+        if u["role"] != "driver":
+            security.audit(
+                c,
+                "unauthorized_driver_action",
+                actor=u["id"],
+                target=action,
+                severity="high",
+                details=u["role"],
+            )
+            security.check_suspicious_burst(
+                c, "unauthorized_driver_action", actor=u["id"], now_ts=now(), revoke_sessions=True
+            )
+            raise Problem("Driver access required.", 403)
         if action == "start":
             start(c, u, p)
         else:

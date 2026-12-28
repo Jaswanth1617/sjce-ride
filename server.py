@@ -6,6 +6,7 @@ from contextlib import closing
 from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
+from shared import security
 from student_teacher_driver import ride
 from student_teacher_driver.ride import (
     ROOT,
@@ -25,6 +26,17 @@ ASSETS = ROOT / "shared/assets"
 
 def static_file(path):
     """Map the original public URLs to the two portal folders."""
+    require(
+        isinstance(path, str) and "\x00" not in path and len(path) <= 256,
+        "Not found.",
+        404,
+    )
+    # Block source maps, dotfiles, and private source/database extensions.
+    lower = path.lower()
+    if any(part.startswith(".") for part in path.split("/") if part):
+        raise Problem("Not found.", 404)
+    if lower.endswith((".map", ".py", ".pyc", ".sql", ".sqlite", ".sqlite3", ".db", ".env", ".toml", ".ini", ".bat", ".sh")):
+        raise Problem("Not found.", 404)
     if path in ("/admin", "/admin/", "/views/admin.html"):
         root, name = ADMIN_WEB, "admin.html"
     elif path in ("/admin.js", "/admin.css"):
@@ -43,11 +55,16 @@ LIMIT = {}
 LOCK = threading.Lock()
 
 
-def throttle(ip):
+def throttle(ip, bucket="auth", limit=16, window=60):
     with LOCK:
         LIMIT[ip] = [t for t in LIMIT.get(ip, []) if now() - t < 60]
         require(len(LIMIT[ip]) < 16, "Try again in one minute.", 429)
         LIMIT[ip].append(now())
+    require(
+        security.LIMITER.allow(bucket, ip, limit, window, now()),
+        "Try again in one minute.",
+        429,
+    )
 
 
 def mail(to, title, text):
@@ -89,7 +106,7 @@ def deliver(num):
     return {"id": num, "delivery": status}
 
 
-def auth(action, p):
+def auth(action, p, ip="", user_agent=""):
     role = p.get("role")
     require(
         role in ("student", "teacher", "driver")
@@ -97,38 +114,96 @@ def auth(action, p):
         "Choose a role.",
     )
     if action == "login":
-        uid = p["id"].strip().upper()
-        with database() as c:
-            user = one(c, "SELECT * FROM users WHERE id=? AND role=?", uid, role)
-        hashed = password(p["password"], user["hash"].split(":")[0] if user else None)
+        raw_id = security.clean_text(p.get("id"), 1, 64, allow_newlines=False)
+        raw_pw = p.get("password")
         require(
-            user and secrets.compare_digest(user["hash"], hashed),
+            raw_id is not None and isinstance(raw_pw, str) and 1 <= len(raw_pw) <= 128,
             "Check your role, ID and password.",
             401,
         )
+        uid = raw_id.upper()
+        lock_key = security.lockout_key(role, uid)
+        locked_now = False
+        with database() as c:
+            if security.is_locked(c, lock_key, now()):
+                security.audit(
+                    c,
+                    "login_locked",
+                    actor=uid,
+                    ip=ip,
+                    severity="high",
+                    details=f"role={role}",
+                )
+                locked_now = True
+            else:
+                user = one(c, "SELECT * FROM users WHERE id=? AND role=?", uid, role)
+        if locked_now:
+            raise Problem("Account temporarily locked. Try again later.", 429)
+        hashed = password(raw_pw, user["hash"].split(":")[0] if user else None)
+        valid_pw = bool(user and secrets.compare_digest(user["hash"], hashed))
+        if not valid_pw:
+            with database() as c:
+                count, locked_until = security.record_auth_failure(c, lock_key, now())
+                security.audit(
+                    c,
+                    "login_failed",
+                    actor=uid,
+                    ip=ip,
+                    severity="high" if locked_until > now() else "warn",
+                    details=f"role={role} failures={count}",
+                )
+            raise Problem("Check your role, ID and password.", 401)
         require(user["active"] == 1, "This account is awaiting college approval.", 403)
         token = secrets.token_urlsafe(32)
+        auth_error = None
         with database() as c:
             if role == "admin":
                 from admin_portal import admin
 
-                admin.verify(c, user, p)
-            c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
-            c.execute(
-                "INSERT INTO sessions VALUES(?,?,?)",
-                (digest(token), uid, now() + 43200),
-            )
+                try:
+                    admin.verify(c, user, p)
+                except Problem as exc:
+                    count, locked_until = security.record_auth_failure(c, lock_key, now())
+                    security.audit(
+                        c,
+                        "admin_2fa_failed",
+                        actor=uid,
+                        ip=ip,
+                        severity="high",
+                        details=f"failures={count}",
+                    )
+                    auth_error = exc
+            if auth_error is None:
+                security.clear_auth_failures(c, lock_key)
+                c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
+                device = security.parse_device(user_agent)
+                c.execute(
+                    "INSERT INTO sessions(token,uid,expires,created,ip,device) VALUES(?,?,?,?,?,?)",
+                    (digest(token), uid, now() + 43200, now(), str(ip or "")[:64], device),
+                )
+                security.audit(
+                    c, "login_success", actor=uid, ip=ip, details=f"role={role} device={device}"
+                )
+        if auth_error is not None:
+            raise auth_error
         return dict(token=token, role=role)
-    email = p["email"].strip().lower()
+    email = security.clean_text(p.get("email"), 5, 160, allow_newlines=False)
     domain = os.getenv("RIDE_DOMAIN", "").lower()
     require(
-        role in ("driver", "teacher")
-        and re.fullmatch(r"[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+", email)
+        email is not None
+        and role in ("driver", "teacher")
+        and re.fullmatch(r"[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+", email.lower())
         and domain
-        and email.endswith("@" + domain),
+        and email.lower().endswith("@" + domain),
         "Use a configured college email.",
     )
+    email = email.lower()
     if action == "otp":
+        require(
+            security.LIMITER.allow("otp", ip, 5, 600, now()),
+            "Too many verification code requests. Try again later.",
+            429,
+        )
         code = f"{secrets.randbelow(1000000):06d}"
         with database() as c:
             old = one(c, "SELECT * FROM codes WHERE email=?", email)
@@ -141,6 +216,7 @@ def auth(action, p):
                 "INSERT OR REPLACE INTO codes VALUES(?,?,?,0)",
                 (email, digest(code), now() + 600),
             )
+            security.audit(c, "otp_requested", actor=email, ip=ip, details=f"role={role}")
         try:
             mail(
                 email,
@@ -150,13 +226,22 @@ def auth(action, p):
         except Exception:
             raise Problem("Email delivery unavailable. Check SMTP settings.", 503)
         return {"message": "Verification email submitted."}
-    uid = p["id"].strip().upper()
+    raw_uid = security.clean_text(p.get("id"), 3, 24, allow_newlines=False)
+    raw_name = security.clean_text(p.get("name"), 2, 80, allow_newlines=False)
+    raw_pw = p.get("password")
+    raw_code = p.get("code")
+    require(raw_uid is not None, "Enter a valid phone number or teacher ID.")
+    uid = raw_uid.upper()
     require(
         re.fullmatch(r"[0-9]{10}" if role == "driver" else r"[A-Z0-9-]{3,24}", uid),
         "Enter a valid phone number or teacher ID.",
     )
     require(
-        15 <= len(p["password"]) <= 128 and 2 <= len(p["name"].strip()) <= 80,
+        isinstance(raw_pw, str)
+        and 15 <= len(raw_pw) <= 128
+        and raw_name is not None
+        and isinstance(raw_code, str)
+        and re.fullmatch(r"[0-9]{6}", raw_code),
         "Enter your name and a password of at least 15 characters.",
     )
     with database() as c:
@@ -166,24 +251,33 @@ def auth(action, p):
             email,
             now(),
         )
-        success = row and secrets.compare_digest(row["digest"], digest(p["code"]))
+        success = row and secrets.compare_digest(row["digest"], digest(raw_code))
         if success:
             c.execute("DELETE FROM codes WHERE email=?", (email,))
         else:
             c.execute("UPDATE codes SET attempts=attempts+1 WHERE email=?", (email,))
+            security.audit(c, "otp_invalid", actor=email, ip=ip, severity="warn")
     require(success, "Invalid or expired verification code.")
     try:
         with database() as c:
             c.execute(
                 "INSERT INTO users(id,role,name,email,hash,active) VALUES(?,?,?,?,?,0)",
-                (uid, role, p["name"].strip(), email, password(p["password"])),
+                (uid, role, raw_name, email, password(raw_pw)),
             )
+            security.audit(c, "register_submitted", actor=uid, ip=ip, details=f"role={role}")
     except sqlite3.IntegrityError:
         raise Problem("This ID or email is already registered.", 409)
     return {"message": "Application saved. College approval required before sign-in."}
 
 
 def api(action, p, env):
+    require(security.SAFE_ACTION.fullmatch(action or ""), "Not found.", 404)
+    ip = env.get("REMOTE_ADDR", "")
+    require(
+        security.LIMITER.allow("api", ip, 180, 60, now()),
+        "Too many requests. Please try again shortly.",
+        429,
+    )
     registration = all(
         os.getenv(k)
         for k in ("RIDE_DOMAIN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
@@ -193,7 +287,7 @@ def api(action, p, env):
     if action in ("setup", "activate"):
         from admin_portal import office
 
-        throttle(env.get("REMOTE_ADDR"))
+        throttle(ip)
         with database() as c:
             return office.setup(c, p) if action == "setup" else office.activate(c, p)
     if action in ("otp", "register"):
@@ -201,9 +295,10 @@ def api(action, p, env):
             registration, "Contact the transport office for account activation.", 403
         )
     if action in ("login", "otp", "register"):
-        throttle(env.get("REMOTE_ADDR"))
-        return auth(action, p)
-    token = env.get("HTTP_AUTHORIZATION", "").removeprefix("Bearer ")
+        throttle(ip)
+        return auth(action, p, ip, env.get("HTTP_USER_AGENT", ""))
+    token = security.extract_bearer_token(env.get("HTTP_AUTHORIZATION", ""))
+    require(token is not None, "Sign in to continue.", 401)
     with database() as c:
         result = ride.operate(c, token, action, p)
     if action == "report":
@@ -249,27 +344,50 @@ def app(env, start):
     status = 200
     mime = "application/json; charset=utf-8"
     path = env["PATH_INFO"]
+    origin = env.get("HTTP_ORIGIN", "")
+    host = env.get("HTTP_HOST", "")
+    allow_origin = None
     try:
+        if path.startswith("/api/"):
+            if origin:
+                require(
+                    security.is_origin_allowed(origin, host),
+                    "Cross-origin request blocked.",
+                    403,
+                )
+                allow_origin = origin.strip().rstrip("/")
+            if env["REQUEST_METHOD"] == "OPTIONS":
+                start(
+                    "204 No Content",
+                    [("Content-Length", "0"), *security.security_headers(allow_origin=allow_origin)],
+                )
+                return [b""]
         if path == "/api/health" and env["REQUEST_METHOD"] in ("GET", "POST"):
             data = json.dumps(local_health()).encode()
         elif path.startswith("/api/"):
             payload = read_json(env)
             data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
         else:
+            require(env["REQUEST_METHOD"] in ("GET", "HEAD"), "Method not allowed.", 405)
             f = static_file(path)
             require(f.is_file(), "Not found.", 404)
             data = f.read_bytes()
             mime = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
             if f.suffix == ".js":
                 mime = "text/javascript"
+            if env["REQUEST_METHOD"] == "HEAD":
+                data = b""
     except Problem as e:
         status = e.status
         data = json.dumps({"error": str(e)}).encode()
     except (ValueError, TypeError, AttributeError, KeyError, OverflowError):
         status = 400
         data = b'{"error":"Invalid request fields."}'
-    except Exception:
-        traceback.print_exc()
+    except Exception as exc:
+        if os.getenv("RIDE_DEBUG") == "1":
+            traceback.print_exc()
+        else:
+            print("SERVER_ERROR", type(exc).__name__, security.redact(path), file=sys.stderr, flush=True)
         status = 500
         data = b'{"error":"Server error. Please retry."}'
     start(
@@ -277,15 +395,8 @@ def app(env, start):
         [
             ("Content-Type", mime),
             ("Content-Length", str(len(data))),
-            (
-                "Cache-Control",
-                "public, max-age=86400" if path.startswith("/assets/") else "no-store",
-            ),
-            ("X-Content-Type-Options", "nosniff"),
-            ("Referrer-Policy", "strict-origin-when-cross-origin"),
-            (
-                "Content-Security-Policy",
-                "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: https://tiles.openfreemap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            *security.security_headers(
+                is_asset=path.startswith("/assets/"), allow_origin=allow_origin
             ),
         ],
     )
@@ -294,9 +405,12 @@ def app(env, start):
 
 class Server(ThreadingMixIn, WSGIServer):
     daemon_threads = True
+    request_queue_size = 64
 
 
 class Quiet(WSGIRequestHandler):
+    timeout = 15
+
     def log_message(self, *args):
         pass
 

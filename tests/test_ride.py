@@ -27,7 +27,7 @@ class TripTests(unittest.TestCase):
         with ride.database() as c:
             for k, user in cls.users.items():
                 c.execute(
-                    "INSERT INTO sessions VALUES(?,?,?)",
+                    "INSERT INTO sessions(token,uid,expires) VALUES(?,?,?)",
                     (ride.digest(k), user, 2000000000),
                 )
         cls.seed = ride.DB
@@ -160,6 +160,7 @@ class TripTests(unittest.TestCase):
             self.step(
                 "gps", lat=12.9249, lon=80.1276, accuracy=15, timestamp=ride.now()
             )
+            self.time.return_value += 1
         r = self.post("s")
         self.assertTrue(r["trip"]["fresh"])
         self.assertEqual(r["trip"]["phase"], "waiting")

@@ -9,7 +9,8 @@ const esc = (x) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 const icon = (x) => `<i aria-hidden="true">${x}</i>`,
   tag = (x, color = "gray") => `<span class="tag ${color}">${esc(x)}</span>`;
 const btn = (op, label, cls = "", key = "") =>
@@ -38,6 +39,7 @@ const pages = {
   queries: ["support_agent", "Queries & Complaints", "Queries & Complaints"],
   emergency: ["emergency", "Emergency Center", "Emergency Command Center"],
   delays: ["schedule", "Delayed Buses", "Delay Monitoring"],
+  security: ["shield", "Security", "Security Center"],
 };
 const scopes = [
   "Super Administrator",
@@ -63,9 +65,12 @@ function toast(text) {
   notice = setTimeout(() => (el("toast").hidden = true), 4200);
 }
 function reset() {
-  delete store.adminToken;
+  store.removeItem("adminToken");
   serial++;
   data = null;
+  filters = {};
+  selected = null;
+  focusBus = null;
   if (dlg.open) dlg.close();
   if (map) map.remove();
   map = null;
@@ -76,19 +81,35 @@ function reset() {
   form.reset();
 }
 async function api(action, body = {}) {
-  const res = await fetch("/api/" + action, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + (store.adminToken || ""),
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(26000),
-  });
-  const result = await res.json();
+  let res;
+  try {
+    res = await fetch("/api/" + action, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (store.adminToken || ""),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw Error("Server unavailable. Check the connection and try again.");
+  }
+  let result = {};
+  const mime = res.headers.get("Content-Type") || "";
+  if (mime.includes("application/json")) {
+    try {
+      result = await res.json();
+    } catch {
+      result = {};
+    }
+  }
   if (!res.ok) {
     if (res.status === 401 && action !== "login") reset();
-    throw Error(result.error || "Request failed.");
+    throw Error(
+      typeof result.error === "string" ? result.error : "Request failed.",
+    );
   }
   return result;
 }
@@ -245,8 +266,10 @@ const links = (a, id = "") => "#" + a + (id ? "/" + id : "");
 function navigate() {
   if (!data) return;
   const [page, key] = location.hash.slice(1).split("/");
+  const allowedPage = (p) =>
+    p === "security" ? data.access.includes("accounts") : data.access.includes(p);
   area =
-    data.access.includes(page) && Object.hasOwn(pages, page)
+    allowedPage(page) && Object.hasOwn(pages, page)
       ? page
       : "dashboard";
   selected = Number(key);
@@ -263,10 +286,14 @@ function render() {
   if (!data) return;
   const { user, access } = data;
   $("nav").innerHTML = Object.entries(pages)
-    .filter(([a]) => a === "dashboard" || access.includes(a))
+    .filter(([a]) =>
+      a === "dashboard" || (a === "security" ? access.includes("accounts") : access.includes(a)),
+    )
     .map(([a, [ic, label]]) => {
-      const n = openCases(a).length;
-      return `<a href="#${a}" data-page="${a}" class="${area === a ? "on" : ""}">${icon(ic)}${label}${n ? tag(n, a === "emergency" ? "coral" : "yellow") : ""}</a>`;
+      const n = a === "security"
+        ? (data.security || []).filter((x) => x.severity === "high" || x.severity === "critical").length
+        : openCases(a).length;
+      return `<a href="#${a}" data-page="${a}" class="${area === a ? "on" : ""}">${icon(ic)}${label}${n ? tag(n, a === "emergency" || a === "security" ? "coral" : "yellow") : ""}</a>`;
     })
     .join("");
   el("identity").innerHTML =
@@ -284,7 +311,7 @@ function render() {
     n.scrollLeft,
     n.scrollTop,
   ]);
-  el("view").innerHTML = { dashboard, fleet, queries, delays, emergency }[
+  el("view").innerHTML = { dashboard, fleet, queries, delays, emergency, security }[
     area
   ]();
   document.querySelectorAll(".scroll").forEach((n, i) => {
@@ -593,6 +620,8 @@ function detail(r) {
       if (r.status === "Dispatched" && t)
         actions.push(action("Transfer", "Confirm transfer", "lavender"));
     }
+    if (r.area === "emergency" && !r.verified_at)
+      actions.push(action("Verify", "Verify emergency", "coral"));
     if (r.area === "delays")
       actions.push(action("Update delay", "Update delay", "yellow"));
     if (!q && t)
@@ -632,6 +661,9 @@ function detail(r) {
             : r.lat.toFixed(5) + ", " + r.lon.toFixed(5),
         ],
         ...(r.minutes ? [["Reported delay", r.minutes + " min"]] : []),
+        ...(r.area === "emergency"
+          ? [["Verification", r.verified_at ? "Verified · " + r.verified_by + " · " + at(r.verified_at) : "Unverified"]]
+          : []),
         ...(r.replacement
           ? [["Replacement", "Bus " + r.replacement + " · " + r.backup]]
           : []),
@@ -703,6 +735,69 @@ function delays() {
    tag("Last 30 days", "lavender"),
  )}</div>`;
 }
+function security() {
+  const logs = data.security || [];
+  const locked = data.locked || [];
+  const sessions = data.sessions || [];
+  const alerts = logs.filter((x) => x.severity === "high" || x.severity === "critical").length;
+  const unverified = openCases("emergency").filter((r) => !r.verified_at).length;
+  const sevColor = (s) =>
+    s === "critical" ? "coral" : s === "high" ? "red" : s === "warn" ? "yellow" : "gray";
+  const stats = [
+    ["High / Critical alerts", alerts, alerts ? "coral" : "green", "warning"],
+    ["Locked accounts", locked.length, locked.length ? "yellow" : "green", "lock"],
+    ["Active devices", sessions.length, "blue", "devices"],
+    ["Unverified emergencies", unverified, unverified ? "coral" : "green", "verified_user"],
+  ];
+  return `<div class="stack">
+    <div class="metrics">${stats.map((x) => metric(...x)).join("")}</div>
+    <div class="split">
+      ${card(
+        "Security Audit Log",
+        table(
+          ["Time", "Severity", "Event", "Actor", "Details"],
+          logs.map((l) => [
+            at(l.created),
+            tag(l.severity, sevColor(l.severity)),
+            esc(l.event),
+            esc(l.actor || "—"),
+            esc([l.target, l.details, l.ip].filter(Boolean).join(" · ") || "—"),
+          ]),
+        ),
+        tag(logs.length + " recent", "blue"),
+      )}
+      <div class="stack">
+        ${card(
+          "Locked Accounts",
+          locked.length
+            ? table(
+                ["Account", "Failures", "Action"],
+                locked.map((x) => [
+                  esc(x.key),
+                  esc(x.count),
+                  btn("unlock", "Unlock", "green", x.key),
+                ]),
+              )
+            : empty("No locked accounts.", "verified_user"),
+        )}
+        ${card(
+          "Active Devices / Sessions",
+          sessions.length
+            ? table(
+                ["User", "Device", "IP", "Action"],
+                sessions.map((s) => [
+                  esc(s.uid + " (" + s.role + ")"),
+                  esc(s.device || "Browser"),
+                  esc(s.ip || "—"),
+                  btn("revoke-session", "Revoke", "red", s.id),
+                ]),
+              )
+            : empty("No active sessions.", "devices"),
+        )}
+      </div>
+    </div>
+  </div>`;
+}
 function modal(title, html, label, fn) {
   dlg.innerHTML = `<form class="stack tight"><div class="row"><h2>${esc(title)}</h2>${btn("close", "Close")}</div>${html}<p id="error" role="alert" class="error"></p>${fn ? `<button type="submit" class="dark">${esc(label)}</button>` : ""}</form>`;
   $("dialog form").onsubmit = (e) => {
@@ -733,6 +828,7 @@ function handleCase(op, r) {
       Resolve: "Resolution to send to " + esc(r.name),
       Assistance: "Assistance arranged · shared with driver",
       "Notify riders": "Message to all riders assigned to this trip",
+      Verify: "Verification note (confirmed by phone or location)",
     }[op],
   );
   if (op === "Resolve" && r.area === "emergency")
@@ -906,6 +1002,20 @@ document.addEventListener("click", async (e) => {
     if (act === "add-bus") return addBus();
     if (act === "enrol") return enrol();
     if (act === "reissue" || act === "disable") return accountAction(act);
+    if (act === "revoke-session")
+      return modal(
+        "Revoke session",
+        "<p>Sign out this device immediately?</p>",
+        "Revoke",
+        () => save("admin-revoke-session", { id: Number(key) }),
+      );
+    if (act === "unlock")
+      return modal(
+        "Unlock account",
+        "<p>Clear failed login lockout for <b>" + esc(key) + "</b>?</p>",
+        "Unlock",
+        () => save("admin-unlock", { key }),
+      );
     if (act === "pickups" || act === "pending") {
       el(act).scrollIntoView({ behavior: "smooth" });
       return;

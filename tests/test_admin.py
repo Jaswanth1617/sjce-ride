@@ -25,7 +25,7 @@ class OfficeTests(unittest.TestCase):
                 ("b", "9000000008"),
             ]:
                 c.execute(
-                    "INSERT INTO sessions VALUES(?,?,?)",
+                    "INSERT INTO sessions(token,uid,expires) VALUES(?,?,?)",
                     (ride.digest(token), uid, ride.now() + 3600),
                 )
         cls.base = ride.DB

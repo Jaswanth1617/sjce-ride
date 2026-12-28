@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
+from shared import security
 from student_teacher_driver import ride
 
 
@@ -229,7 +230,24 @@ def app(environ, start_response):
     op = parse_qs(environ.get("QUERY_STRING", "")).get(
         "op", [environ["PATH_INFO"].split("/")[-1]]
     )[0]
+    origin = environ.get("HTTP_ORIGIN", "")
+    host = environ.get("HTTP_HOST", "")
+    allow_origin = None
     try:
+        if origin:
+            ride.require(
+                security.is_origin_allowed(origin, host),
+                "Cross-origin request blocked.",
+                403,
+            )
+            allow_origin = origin.strip().rstrip("/")
+        if environ["REQUEST_METHOD"] == "OPTIONS":
+            start_response(
+                "204 No Content",
+                [("Content-Length", "0"), *security.security_headers(allow_origin=allow_origin)],
+            )
+            return [b""]
+        ride.require(security.SAFE_ACTION.fullmatch(op or ""), "Not found.", 404)
         if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
             result = {
                 "service": "SJCE Ride",
@@ -246,11 +264,11 @@ def app(environ, start_response):
         code = 400
         result = {"error": "Invalid request fields."}
     except HTTPError as e:
-        print("Blob service error", e.code, op)
+        print("Blob service error", e.code, security.redact(op))
         code = 503
         result = {"error": "Storage temporarily unavailable. Please retry."}
     except Exception as e:
-        print("Ride API failure", op, type(e).__name__)
+        print("Ride API failure", security.redact(op), type(e).__name__)
         code = 503
         result = {"error": "Ride service unavailable. Please retry."}
     content = json.dumps(result).encode()
@@ -258,8 +276,8 @@ def app(environ, start_response):
         f"{code} {HTTPStatus(code).phrase}",
         [
             ("Content-Type", "application/json"),
-            ("Cache-Control", "private, no-store"),
             ("Content-Length", str(len(content))),
+            *security.security_headers(allow_origin=allow_origin),
         ],
     )
     return [content]

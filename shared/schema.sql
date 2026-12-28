@@ -3,13 +3,13 @@ CREATE TABLE IF NOT EXISTS users(
  id TEXT PRIMARY KEY, role TEXT NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL,
  route TEXT, stop TEXT, buses TEXT DEFAULT '', email TEXT UNIQUE, active INTEGER DEFAULT 1,
  prefs TEXT DEFAULT '{"enabled":true,"stops":2,"minutes":5,"vibrate":true,"days":[0,1,2,3,4,5,6]}');
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid TEXT REFERENCES users, expires INTEGER);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid TEXT REFERENCES users, expires INTEGER, created INTEGER, ip TEXT DEFAULT '', device TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS codes(email TEXT PRIMARY KEY, digest TEXT, expires INTEGER, attempts INTEGER);
 CREATE TABLE IF NOT EXISTS trips(
  id INTEGER PRIMARY KEY, driver TEXT REFERENCES users, day TEXT, direction TEXT, slot TEXT, bus TEXT,
  path TEXT, idx INTEGER DEFAULT 0, phase TEXT DEFAULT 'moving', started INTEGER,
  arrived INTEGER, deadline INTEGER, ended INTEGER, capacity TEXT DEFAULT 'Not reported',
- lat REAL, lon REAL, gps INTEGER, accuracy REAL, updated INTEGER);
+ lat REAL, lon REAL, gps INTEGER, gps_ts REAL, accuracy REAL, updated INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS driver_busy ON trips(driver) WHERE ended IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS bus_busy ON trips(bus) WHERE ended IS NULL;
 CREATE TABLE IF NOT EXISTS claims(day TEXT, direction TEXT, slot TEXT, route TEXT, trip INTEGER REFERENCES trips,
@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS administrators(
  uid TEXT PRIMARY KEY REFERENCES users, scope TEXT NOT NULL, secret TEXT, last_code INTEGER DEFAULT -1);
 CREATE TABLE IF NOT EXISTS case_state(
  report INTEGER PRIMARY KEY REFERENCES reports, status TEXT DEFAULT 'New', urgent INTEGER DEFAULT 0,
- minutes INTEGER, bus TEXT, revision INTEGER DEFAULT 0, replacement TEXT, backup TEXT REFERENCES users);
+ minutes INTEGER, bus TEXT, revision INTEGER DEFAULT 0, replacement TEXT, backup TEXT REFERENCES users,
+ verified_by TEXT REFERENCES administrators, verified_at INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS reserved_bus ON case_state(replacement) WHERE status='Dispatched';
 CREATE UNIQUE INDEX IF NOT EXISTS reserved_driver ON case_state(backup) WHERE status='Dispatched';
 CREATE TABLE IF NOT EXISTS office_log(
@@ -41,3 +42,12 @@ CREATE TABLE IF NOT EXISTS transport_network (
  id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS activations (
  token TEXT PRIMARY KEY, uid TEXT UNIQUE NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS security_log(
+ id INTEGER PRIMARY KEY, created INTEGER NOT NULL, severity TEXT NOT NULL,
+ event TEXT NOT NULL, actor TEXT DEFAULT '', ip TEXT DEFAULT '',
+ target TEXT DEFAULT '', details TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS security_created ON security_log(created);
+CREATE TABLE IF NOT EXISTS auth_attempts(
+ key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0,
+ locked_until INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL);

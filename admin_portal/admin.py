@@ -1,6 +1,7 @@
 """Transport office permissions, live overview and audited actions."""
 
 import base64, hmac, re
+from shared import security
 from student_teacher_driver import ride
 from student_teacher_driver.ride import one, require, note, by_id
 
@@ -55,6 +56,7 @@ def verify(c, user, p):
 CASES = """SELECT r.*,u.name,u.role,u.route,u.stop,COALESCE(s.bus,t.bus) bus,
  COALESCE(s.status,'New') status,COALESCE(s.revision,0) revision,
  COALESCE(s.urgent,0) urgent,s.minutes,s.replacement,s.backup,
+ s.verified_by,s.verified_at,
  CASE WHEN u.role!='driver' THEN 'queries' WHEN r.kind='Delay' THEN 'delays' ELSE 'emergency' END AS area
  FROM reports r JOIN users u ON r.uid=u.id
  LEFT JOIN trips t ON t.id=r.trip LEFT JOIN case_state s ON s.report=r.id"""
@@ -106,6 +108,22 @@ def state(c, u, scope):
             c,
             "SELECT l.created,l.action,l.details,u.name FROM office_log l JOIN users u ON u.id=l.admin WHERE l.report IS NULL ORDER BY l.id DESC LIMIT 8",
         )
+        data["security"] = rows(
+            c,
+            "SELECT created,severity,event,actor,ip,target,details FROM security_log ORDER BY id DESC LIMIT 40",
+        )
+        data["locked"] = rows(
+            c,
+            "SELECT key,count,locked_until,updated FROM auth_attempts WHERE locked_until>? ORDER BY locked_until DESC",
+            stamp,
+        )
+        data["sessions"] = rows(
+            c,
+            """SELECT s.rowid AS id, s.uid, u.name, u.role, s.created, s.expires, s.ip, s.device
+               FROM sessions s JOIN users u ON u.id=s.uid
+               WHERE s.expires>? ORDER BY COALESCE(s.created,0) DESC, s.rowid DESC LIMIT 50""",
+            stamp,
+        )
     if "fleet" in access:
         trips = rows(
             c,
@@ -152,15 +170,16 @@ def state(c, u, scope):
 
 
 def log(c, u, action, details, report=None):
+    safe_details = security.redact(str(details or ""))
     c.execute(
         "INSERT INTO office_log(created,admin,report,action,details) VALUES(?,?,?,?,?)",
-        (ride.now(), u["id"], report, action, details),
+        (ride.now(), u["id"], report, action, safe_details),
     )
 
 
 def message(p):
-    text = p.get("text", "").strip()
-    require(1 <= len(text) <= 800, "Write a message of up to 800 characters.")
+    text = security.clean_text(p.get("text"), 1, 800)
+    require(text is not None, "Write a message of up to 800 characters.")
     return text
 
 
@@ -280,6 +299,15 @@ def change(c, u, p, access):
         status = "Acknowledged"
     elif op == "Acknowledge" and current == "New":
         status = "In progress" if r["area"] == "queries" else "Acknowledged"
+    elif op == "Verify" and r["area"] == "emergency" and not r["verified_at"]:
+        text = message(p) if p.get("text", "").strip() else "Emergency details verified."
+        c.execute(
+            "UPDATE case_state SET verified_by=?,verified_at=?,urgent=1 WHERE report=?",
+            (u["id"], ride.now(), rid),
+        )
+        if current == "New":
+            status = "Acknowledged"
+        security.audit(c, "emergency_verified", actor=u["id"], target=f"report:{rid}", severity="info")
     elif (
         op == "Dispatch"
         and r["area"] == "emergency"
@@ -305,7 +333,7 @@ def change(c, u, p, access):
             409,
         )
         c.execute(
-            """UPDATE trips SET bus=?,driver=?,lat=NULL,lon=NULL,gps=NULL,accuracy=NULL,
+            """UPDATE trips SET bus=?,driver=?,lat=NULL,lon=NULL,gps=NULL,gps_ts=NULL,accuracy=NULL,
         capacity='Not reported',updated=? WHERE id=?""",
             (r["replacement"], r["backup"], ride.now(), t["id"]),
         )
@@ -413,6 +441,49 @@ def operate(c, u, action, p):
         broadcast(c, t, text)
         note(c, t["driver"], "Transport office · " + text, "incident")
         log(c, u, "Announcement", f"Bus {t['bus']} · {text}")
+    elif action == "admin-revoke-session":
+        require("accounts" in access, "Not available for your role.", 403)
+        sid = p.get("id")
+        require(type(sid) == int and sid > 0, "Invalid session reference.")
+        target = one(c, "SELECT uid FROM sessions WHERE rowid=?", sid)
+        require(target, "Session not found.", 404)
+        c.execute("DELETE FROM sessions WHERE rowid=?", (sid,))
+        security.audit(
+            c,
+            "admin_revoked_session",
+            actor=u["id"],
+            target=target["uid"],
+            severity="warn",
+            details=f"session={sid}",
+        )
+        log(c, u, "Revoke session", f"{target['uid']} · #{sid}")
+    elif action == "admin-unlock":
+        require("accounts" in access, "Not available for your role.", 403)
+        key = security.clean_text(p.get("key"), 3, 120, allow_newlines=False)
+        require(key is not None, "Invalid lockout key.")
+        c.execute("DELETE FROM auth_attempts WHERE key=?", (key,))
+        security.audit(c, "account_unlocked", actor=u["id"], target=key, severity="warn")
+        log(c, u, "Unlock account", key)
+    elif action == "admin-security":
+        if "accounts" not in access:
+            security.audit(
+                c,
+                "unauthorized_security_log",
+                actor=u["id"],
+                target=action,
+                severity="high",
+                details=a["scope"],
+            )
+            raise ride.Problem("Not available for your role.", 403)
     else:
-        require(action == "admin-state", "Not available for your role.", 403)
+        if action != "admin-state":
+            security.audit(
+                c,
+                "unauthorized_admin_action",
+                actor=u["id"],
+                target=action,
+                severity="warn",
+                details=a["scope"],
+            )
+            raise ride.Problem("Not available for your role.", 403)
     return state(c, u, a["scope"])

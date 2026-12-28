@@ -2,6 +2,7 @@
 
 import argparse, getpass, base64, os, secrets, re
 from admin_portal import admin
+from shared import security
 from student_teacher_driver import ride
 from student_teacher_driver.ride import database, require, password, one
 
@@ -42,16 +43,54 @@ def main():
             p.add_argument("--stop")
             p.add_argument("--buses")
     actions.add_parser("reports")
+    actions.add_parser("cleanup")
+    actions.add_parser("security-log")
+    bkp = actions.add_parser("backup")
+    bkp.add_argument("dest")
+    vbkp = actions.add_parser("verify-backup")
+    vbkp.add_argument("path")
+    rot = actions.add_parser("rotate-admin-totp")
+    rot.add_argument("id", type=str.upper)
     args = cli.parse_args()
+    if args.action == "backup":
+        info = security.backup_database(ride.DB, args.dest)
+        print(f"Backup saved: {info['path']} ({info['bytes']} bytes) sha256={info['sha256']}")
+        return
+    if args.action == "verify-backup":
+        info = security.verify_backup(args.path)
+        print(info)
+        if not info["ok"]:
+            raise SystemExit(1)
+        return
     ride.init()
     if args.action in ["add", "reset", "add-admin"]:
-        pw = getpass.getpass("Password (10+ characters): ")
+        pw = getpass.getpass("Password (15+ characters): ")
         require(
-            10 <= len(pw) <= 128 and pw == getpass.getpass("Confirm: "),
-            "Check password length and confirmation.",
+            15 <= len(pw) <= 128 and pw == getpass.getpass("Confirm: "),
+            "Check password length (15-128 chars) and confirmation.",
         )
         hashed = password(pw)
     with database() as c:
+        if args.action == "cleanup":
+            security.cleanup_stale_data(c, ride.now())
+            print("Retention cleanup completed.")
+            return
+        if args.action == "security-log":
+            for r in c.execute("SELECT * FROM security_log ORDER BY id DESC LIMIT 100"):
+                print(security.redact(dict(r)))
+            return
+        if args.action == "rotate-admin-totp":
+            a = one(c, "SELECT * FROM administrators WHERE uid=?", args.id)
+            require(a, "Unknown administrator ID.")
+            secret = base64.b32encode(secrets.token_bytes(20)).decode()
+            c.execute(
+                "UPDATE administrators SET secret=?, last_code=-1 WHERE uid=?",
+                (secret, args.id),
+            )
+            c.execute("DELETE FROM sessions WHERE uid=?", (args.id,))
+            security.audit(c, "totp_rotated", actor="cli", target=args.id, severity="high")
+            print("New authenticator setup key (store securely):", secret)
+            return
         if args.action == "pending":
             for r in c.execute("SELECT id,role,name,email FROM users WHERE active=0"):
                 print(*r)
@@ -112,6 +151,8 @@ def main():
                 c.execute("UPDATE users SET active=-1 WHERE id=?", (args.id,))
             else:
                 c.execute("UPDATE users SET hash=? WHERE id=?", (hashed, args.id))
+                security.clear_auth_failures(c, security.lockout_key(u["role"], args.id))
+                security.audit(c, "password_reset", actor="cli", target=args.id, severity="warn")
             c.execute("DELETE FROM sessions WHERE uid=?", (args.id,))
         print("Saved", args.id)
 

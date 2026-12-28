@@ -12,11 +12,12 @@ const url = (k) =>
   (k.includes("#") ? "#" + k.split("#")[1] : "");
 const go = (k) => location.assign(url(k));
 const esc = (x) =>
-  String(x)
+  String(x ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 const fmt = (t) =>
   new Date(t * 1000).toLocaleTimeString("en-IN", {
     hour: "numeric",
@@ -85,30 +86,56 @@ async function api(action, data = {}) {
   try {
     res = await fetch("/api/" + action, {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + (store.token || ""),
       },
       body: JSON.stringify({ direction: dir, ...data }),
-      signal: AbortSignal.timeout(28000),
+      signal: AbortSignal.timeout(15000),
     });
   } catch {
     throw Error("Server unavailable. Check the connection and try again.");
   }
-  const result = await res.json();
+  let result = {};
+  const mime = res.headers.get("Content-Type") || "";
+  if (mime.includes("application/json")) {
+    try {
+      result = await res.json();
+    } catch {
+      result = {};
+    }
+  }
   if (!res.ok) {
     if (res.status === 401 && page !== "login") {
+      stopGpsWatch();
       store.clear();
       location.replace("/");
     }
-    throw Error(result.error || "Please try again.");
+    throw Error(
+      typeof result.error === "string" ? result.error : "Please try again.",
+    );
   }
   return result;
 }
+function stopGpsWatch() {
+  if (typeof gpsWatch !== "undefined" && gpsWatch !== null) {
+    navigator.geolocation?.clearWatch(gpsWatch);
+    gpsWatch = null;
+  }
+}
+window.addEventListener("pagehide", stopGpsWatch);
 async function signout() {
-  await api("logout");
-  store.clear();
-  location.replace("/");
+  try {
+    if (store.token) await api("logout");
+  } catch {
+    // Still wipe client state even if the session was already revoked or offline.
+  } finally {
+    stopGpsWatch();
+    window.speechSynthesis?.cancel?.();
+    store.clear();
+    location.replace("/");
+  }
 }
 async function login() {
   const config = await api("config");
