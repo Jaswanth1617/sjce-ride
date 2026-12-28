@@ -223,6 +223,13 @@ dialog h2,
     linear-gradient(transparent 48%, #ffffffd9 48% 52%, transparent 52%);
   background-size: 105px 96px;
 }
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+  line-height: 1.25;
+}
+.leaflet-container .leaflet-bottom .map-mode-btn {
+  margin-bottom: 38px;
+}
 .map-mode-btn {
   background: #fffffffa;
   color: #202124;
@@ -389,7 +396,7 @@ dialog h2,
 
 #tiles {
   position: absolute;
-  bottom: 20px;
+  top: 56px;
   left: 12px;
   font-size: 12px;
   min-height: 32px;

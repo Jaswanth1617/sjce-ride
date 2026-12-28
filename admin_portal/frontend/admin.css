@@ -655,6 +655,13 @@ nav .tag {
 #map.tall {
   height: clamp(400px, 58vh, 740px);
 }
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+  line-height: 1.25;
+}
+.leaflet-container .leaflet-bottom .map-mode-btn {
+  margin-bottom: 38px;
+}
 .map-mode-btn {
   background: #fffffffa;
   color: #202124;

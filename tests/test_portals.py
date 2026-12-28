@@ -91,3 +91,21 @@ class PortalLayoutTests(unittest.TestCase):
                     b'href="/assets/openfreemap/maplibre-gl.css"',
                     page.read_bytes(),
                 )
+
+    def test_local_map_covers_all_scheduled_stops(self):
+        import json
+        import math
+        import xml.etree.ElementTree as ET
+
+        network = json.loads((server.ROOT / "tests/network.json").read_text())
+        for stop, (lat, lon) in network["stops"].items():
+            x = int((lon + 180) / 360 * 4096)
+            y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) * 2048)
+            with self.subTest(stop=stop):
+                status, tile = self.get(f"/assets/campus/{x}-{y}.svg")
+                self.assertEqual(status, 200)
+                self.assertTrue(ET.fromstring(tile).findall("{*}path"))
+        status, script = self.get("/assets/ride-map.js")
+        self.assertEqual(status, 200)
+        self.assertIn(b"/assets/campus/{x}-{y}.svg", script)
+        self.assertNotIn(b"cartocdn.com", script)

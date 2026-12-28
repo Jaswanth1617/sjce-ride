@@ -3,8 +3,6 @@
 let streetRenderer;
 
 const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
-const FALLBACK_TILE_URL =
-  "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
 const SATELLITE_TILE_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_ROADS_URL =
@@ -39,12 +37,25 @@ function addSatelliteLayers(map) {
   return group;
 }
 
-function addFallbackTiles(map) {
-  return L.tileLayer(FALLBACK_TILE_URL, {
+// Keep a street map below the remote layers, including on devices without WebGL.
+// The baked tiles are Web Mercator z12, x=2958..2961 and y=1898..1901.
+function addCampusMap(map) {
+  const pane = map.createPane("campusMap");
+  pane.style.zIndex = "190";
+  pane.style.pointerEvents = "none";
+  const bounds = L.latLngBounds(
+    map.unproject([2958 * 256, 1898 * 256], 12),
+    map.unproject([2962 * 256, 1902 * 256], 12),
+  );
+  L.tileLayer("/assets/campus/{x}-{y}.svg", {
+    pane: "campusMap",
+    bounds,
+    minNativeZoom: 12,
+    maxNativeZoom: 12,
+    minZoom: 9,
     maxZoom: 20,
-    subdomains: "abcd",
-    attribution:
-      '© <a href="https://carto.com/attributions">CARTO</a>',
+    noWrap: true,
+    attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a>',
   }).addTo(map);
 }
 
@@ -102,59 +113,68 @@ const RideMap = {
   },
 
   styleMode() {
-    return localStorage.getItem("mapStyle") === "street" ? "street" : "satellite";
+    return localStorage.getItem("mapStyle") === "satellite" ? "satellite" : "street";
   },
 
   addBasemap(map, showStreets) {
+    map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution(
       '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     );
+    addCampusMap(map);
     if (!showStreets) return;
     let removed = false;
     let activeLayer = null;
-    let activeMode = RideMap.styleMode();
-    map.once("unload", () => { removed = true; });
-
-    const clearLayer = () => {
-      if (activeLayer) {
-        activeLayer.remove();
-        activeLayer = null;
-      }
-    };
+    let generation = 0;
+    let timer;
+    map.once("unload", () => {
+      removed = true;
+      clearTimeout(timer);
+    });
 
     const applyMode = async (mode) => {
-      activeMode = mode;
-      clearLayer();
+      const request = ++generation;
+      clearTimeout(timer);
+      activeLayer?.remove();
+      activeLayer = null;
       if (mode === "satellite") {
+        // Transparent gaps in the image layer reveal the local map.
         activeLayer = addSatelliteLayers(map);
         return;
       }
-      let fellBack = false;
+      // MapLibre can insert an opaque canvas even if its style never loads.
+      // Do not reveal it until it has rendered the visible street tiles.
+      let streets;
+      const fallback = () => {
+        if (removed || request !== generation) return;
+        clearTimeout(timer);
+        generation++;
+        activeLayer?.remove();
+        activeLayer = null;
+      };
       try {
         streetRenderer ??= loadStreetRenderer();
         await streetRenderer;
-        if (removed || activeMode !== "street") return;
-        const streets = L.maplibreGL({
+        if (removed || request !== generation) return;
+        streets = L.maplibreGL({
           style: MAP_STYLE_URL,
           attributionControl: false,
         }).addTo(map);
         activeLayer = streets;
-        map.attributionControl.addAttribution(
-          '<a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a>',
-        );
         const gl = streets.getMaplibreMap();
-        gl.on("error", () => {
-          if (!removed && activeMode === "street" && !fellBack && !gl.isStyleLoaded()) {
-            fellBack = true;
-            streets.remove();
-            activeLayer = addFallbackTiles(map);
-          }
+        const canvas = gl.getCanvas();
+        canvas.style.visibility = "hidden";
+        gl.once("idle", () => {
+          if (removed || request !== generation) return;
+          clearTimeout(timer);
+          canvas.style.visibility = "visible";
         });
+        gl.on("error", () => {
+          if (!gl.isStyleLoaded() || !gl.areTilesLoaded()) fallback();
+        });
+        timer = setTimeout(fallback, 9000);
       } catch {
-        if (!removed && activeMode === "street" && !fellBack) {
-          fellBack = true;
-          activeLayer = addFallbackTiles(map);
-        }
+        fallback();
       }
     };
 
@@ -184,7 +204,7 @@ const RideMap = {
     new ModeControl().addTo(map);
 
     map.whenReady(() => {
-      if (!removed) applyMode(activeMode);
+      if (!removed) applyMode(RideMap.styleMode());
     });
   },
 

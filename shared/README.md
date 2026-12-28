@@ -47,7 +47,7 @@ Open [local office setup](http://127.0.0.1:8765/admin#setup) and use the private
 | SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM | Optional SMTP over TLS configuration, default port 465. Use environment secrets. |
 | RIDE_OFFICE_EMAIL | Transport office recipient for incident and support reports. |
 | RIDE_OFFICE_PHONE | Verified office telephone number for the call link. |
-| RIDE_TILES | Street tiles are on by default. Set to 0 to start in route-only mode. The browser remembers the user's choice. |
+| RIDE_TILES | Online layers are on by default. Set to 0 to start with the bundled campus street map only. The browser remembers the user's choice. |
 
 Without SMTP, the office issues activation links directly. Optional teacher and driver self-registration requires the domain and email settings. The code is valid for ten minutes and allows five attempts. With SMTP and an office recipient configured, reports are emailed after the local transaction commits. The interface distinguishes local saving, failed transmission and mail server acceptance. A mail server receipt is not a human response. Follow the college's normal emergency process.
 

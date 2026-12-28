@@ -696,7 +696,7 @@ function draw(host, stops, padding = [35, 54]) {
     host.insertAdjacentHTML(
       "beforeend",
       button(
-        RideMap.streetsEnabled(D.tiles) ? "Route only" : "Street map",
+        RideMap.streetsEnabled(D.tiles) ? "Local map" : "Online map",
         "pill maptype",
       ),
     );

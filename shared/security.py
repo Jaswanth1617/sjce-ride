@@ -495,7 +495,7 @@ def security_headers(is_asset=False, allow_origin=None):
         ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
         (
             "Content-Security-Policy",
-            "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: https://tiles.openfreemap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: https://tiles.openfreemap.org https://server.arcgisonline.com blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         ),
     ]
     if allow_origin:

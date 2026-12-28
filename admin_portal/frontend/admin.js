@@ -422,7 +422,7 @@ function mapCard(tall) {
   return card(
     tall ? "Fleet map" : "Live Fleet Tracking",
     `<div class="stack tight">${controls}${summary}</div>`,
-    `<div class="line">${btn("center", "Fit routes")}${btn("tiles", RideMap.streetsEnabled(data.tiles) ? "Route only" : "Street map")}</div>`,
+    `<div class="line">${btn("center", "Fit routes")}${btn("tiles", RideMap.streetsEnabled(data.tiles) ? "Local map" : "Online map")}</div>`,
   );
 }
 function draw(old) {
