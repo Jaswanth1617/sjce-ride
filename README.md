@@ -35,14 +35,14 @@ SJCE Ride starts with an empty fleet, roster and trip history. All four roles sh
 
 ## Run locally
 
-Set up a separate local setup key using the [server guide](shared/README.md). Use Python 3.11 or newer with OpenSSL support. No additional Python packages are required. Run from the repository root.
+Set up a separate local setup key using the [server guide](shared/README.md). Use Python 3.11 or newer with OpenSSL support. SQLite runs without additional packages. For PostgreSQL, follow the [Supabase guide](SUPABASE_SETUP.md). Run from the repository root.
 
 | Platform | Start the server |
 | --- | --- |
 | Windows | Double-click [Start-Windows.bat](Start-Windows.bat) or run `py -3 server.py --open` |
 | macOS or Linux | Run `sh start.sh` or `python3 server.py --open` |
 
-Open [student, teacher and driver sign-in](http://127.0.0.1:8765/) or [admin sign-in](http://127.0.0.1:8765/admin). Both use the same local SQLite database. Press Ctrl+C to stop the server.
+Open [student, teacher and driver sign-in](http://127.0.0.1:8765/) or [admin sign-in](http://127.0.0.1:8765/admin). Both use the same database, which defaults to local SQLite. Press Ctrl+C to stop the server.
 
 Open [backend health](http://127.0.0.1:8765/api/health) to check that the local server can read its database. The portals send JSON objects to `POST /api/<action>`. For example, `POST /api/config` with `{}` returns the active mode. Sign-in returns a token that the portals send as `Authorization: Bearer <token>` for trip and office operations.
 

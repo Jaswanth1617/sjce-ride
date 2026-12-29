@@ -6,6 +6,10 @@ Both portals use the same [database schema](schema.sql) and [assets](assets/). [
 
 ## Hosted storage
 
+Set either `DATABASE_URL` or `SUPABASE_DB_URL` to use PostgreSQL for college records. See [PostgreSQL setup and migration](../SUPABASE_SETUP.md). The optional practice trip still uses a separate private Blob snapshot.
+
+### Default storage without a PostgreSQL URL
+
 [The Vercel API](../api/index.py) uses a single compressed SQLite snapshot in private Blob storage. It uses conditional writes and retries conflicting updates. It has no application-set expiry. Previous temporary workspaces are isolated and never imported. Use a dedicated private Blob store for each independent installation. Keep `BLOB_READ_WRITE_TOKEN` on the server.
 
 Every request reads the snapshot and writes replace the full snapshot. This approach suits small pilots. Set up independent backups, test restoration and move to a transactional database before high-volume fleet use. Verify route data, privacy settings, emergency procedures and access controls with the college.

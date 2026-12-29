@@ -1,4 +1,4 @@
-"""One origin for the original Stitch screens and JSON API. No runtime packages required."""
+"""One origin for the original Stitch screens and JSON API. PostgreSQL dependencies are optional."""
 
 import json, os, sys, sqlite3, secrets, re, ssl, smtplib, threading, time, traceback, mimetypes
 from email.message import EmailMessage
@@ -6,7 +6,7 @@ from contextlib import closing
 from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
-from shared import security
+from shared import db, security
 from student_teacher_driver import ride
 from student_teacher_driver.ride import (
     ROOT,
@@ -206,6 +206,7 @@ def auth(action, p, ip="", user_agent=""):
         )
         code = f"{secrets.randbelow(1000000):06d}"
         with database() as c:
+            db.lock_update(c, "otp:" + email)
             old = one(c, "SELECT * FROM codes WHERE email=?", email)
             require(
                 not old or old["expires"] < now() + 555,
@@ -213,7 +214,8 @@ def auth(action, p, ip="", user_agent=""):
                 429,
             )
             c.execute(
-                "INSERT OR REPLACE INTO codes VALUES(?,?,?,0)",
+                "INSERT INTO codes(email,digest,expires,attempts) VALUES(?,?,?,0) "
+                "ON CONFLICT(email) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,attempts=0",
                 (email, digest(code), now() + 600),
             )
             security.audit(c, "otp_requested", actor=email, ip=ip, details=f"role={role}")
@@ -245,6 +247,7 @@ def auth(action, p, ip="", user_agent=""):
         "Enter your name and a password of at least 15 characters.",
     )
     with database() as c:
+        db.lock_update(c, "otp:" + email)
         row = one(
             c,
             "SELECT * FROM codes WHERE email=? AND expires>? AND attempts<5",
@@ -265,7 +268,7 @@ def auth(action, p, ip="", user_agent=""):
                 (uid, role, raw_name, email, password(raw_pw)),
             )
             security.audit(c, "register_submitted", actor=uid, ip=ip, details=f"role={role}")
-    except sqlite3.IntegrityError:
+    except db.INTEGRITY_ERRORS:
         raise Problem("This ID or email is already registered.", 409)
     return {"message": "Application saved. College approval required before sign-in."}
 
@@ -331,6 +334,13 @@ def read_json(env, *, bounded_stream=False):
 
 
 def local_health():
+    if db.is_postgres():
+        try:
+            with database() as c:
+                c.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+        except db.DATABASE_ERRORS:
+            raise Problem("PostgreSQL unavailable.", 503)
+        return {"service": "SJCE Ride", "storage": True, "database": "postgres", "roles": 4}
     uri = ride.DB.resolve().as_uri() + "?mode=ro"
     try:
         with closing(sqlite3.connect(uri, uri=True)) as connection:

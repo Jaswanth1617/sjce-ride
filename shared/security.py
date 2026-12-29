@@ -17,6 +17,8 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from shared import db
+
 REDACT_KEYS = frozenset(
     {
         "password",
@@ -32,6 +34,8 @@ REDACT_KEYS = frozenset(
         "blob_read_write_token",
         "ride_encryption_key",
         "ride_trial",
+    "database_url",
+    "supabase_db_url",
         "apikey",
         "api_key",
     }
@@ -140,6 +144,7 @@ def is_locked(c, key, now_ts):
 
 def record_auth_failure(c, key, now_ts):
     """Increment failure count and lock account after LOCK_MAX_FAILURES."""
+    db.lock_update(c, key)
     row = c.execute(
         "SELECT count, locked_until, updated FROM auth_attempts WHERE key=?", (key,)
     ).fetchone()
@@ -152,7 +157,9 @@ def record_auth_failure(c, key, now_ts):
     if count >= LOCK_MAX_FAILURES:
         locked_until = now_ts + LOCK_DURATION_SECONDS
     c.execute(
-        "INSERT OR REPLACE INTO auth_attempts(key, count, locked_until, updated) VALUES(?,?,?,?)",
+        "INSERT INTO auth_attempts(key, count, locked_until, updated) VALUES(?,?,?,?) "
+        "ON CONFLICT(key) DO UPDATE SET count=excluded.count, "
+        "locked_until=excluded.locked_until, updated=excluded.updated",
         (key, count, locked_until, now_ts),
     )
     return count, locked_until

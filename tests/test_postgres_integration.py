@@ -1,0 +1,237 @@
+"""Adapter, schema, migration backup, and optional live PostgreSQL tests.
+
+Live PostgreSQL tests run only when TEST_DATABASE_URL is explicitly set to a
+dedicated disposable test database (so they never touch a production DB).
+"""
+
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from api import index
+from tests import fixtures
+from admin_portal import admin, office
+from shared import security
+from scripts import migrate_sqlite_to_postgres as migrator
+from shared import db
+from student_teacher_driver import ride
+
+
+class AdapterUnitTests(unittest.TestCase):
+    def test_translate_placeholders_preserves_quoted_strings(self):
+        sql = "SELECT * FROM users WHERE name='who?''s?' AND id=? AND role=?"
+        self.assertEqual(
+            db.translate_placeholders(sql),
+            "SELECT * FROM users WHERE name='who?''s?' AND id=%s AND role=%s",
+        )
+
+    def test_split_statements_ignores_comments_and_quoted_semicolons(self):
+        script = (
+            "-- comment; with semicolon\n"
+            "CREATE TABLE t (a TEXT DEFAULT 'x;y');\n"
+            "CREATE INDEX idx ON t (a);"
+        )
+        stmts = db.split_statements(script)
+        self.assertEqual(len(stmts), 2)
+        self.assertTrue(stmts[0].startswith("CREATE TABLE t"))
+        self.assertTrue(stmts[1].startswith("CREATE INDEX idx"))
+
+    def test_pg_row_matches_sqlite_row_semantics(self):
+        row = db.PgRow(("id", "role", "name"), (7, "student", "Karthik S."))
+        self.assertEqual(row["id"], 7)
+        self.assertEqual(row[1], "student")
+        self.assertEqual(len(row), 3)
+        self.assertEqual(tuple(row), (7, "student", "Karthik S."))
+        self.assertEqual(dict(row), {"id": 7, "role": "student", "name": "Karthik S."})
+
+    def test_postgres_schema_covers_all_sqlite_tables_and_indexes(self):
+        sqlite_schema = (ride.ROOT / "shared/schema.sql").read_text(encoding="utf-8")
+        pg_schema = (ride.ROOT / "shared/schema.postgres.sql").read_text(
+            encoding="utf-8"
+        )
+        expected_tables = [t for t, _ in migrator.TABLES]
+        for table in expected_tables:
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", sqlite_schema)
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", pg_schema)
+        for idx in (
+            "driver_busy",
+            "bus_busy",
+            "inbox",
+            "reserved_bus",
+            "reserved_driver",
+            "case_activity",
+            "security_created",
+        ):
+            self.assertIn(f"INDEX IF NOT EXISTS {idx}", sqlite_schema)
+            self.assertIn(f"INDEX IF NOT EXISTS {idx}", pg_schema)
+        self.assertIn("stamp DOUBLE PRECISION", pg_schema)
+        self.assertNotIn("PRAGMA", pg_schema)
+
+    def test_health_endpoint_reports_postgres_when_configured(self):
+        captured = []
+        with patch.dict(
+            os.environ, {"DATABASE_URL": "postgresql://example/db"}, clear=False
+        ):
+            body = index.app(
+                {
+                    "PATH_INFO": "/api/health",
+                    "QUERY_STRING": "op=health",
+                    "REQUEST_METHOD": "GET",
+                },
+                lambda status, headers: captured.append(status),
+            )
+        self.assertTrue(captured[0].startswith("200"))
+        payload = b"".join(body).decode()
+        self.assertIn('"database": "postgres"', payload)
+        self.assertIn('"storage": true', payload)
+
+    def test_migration_backup_and_dry_run_do_not_modify_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src = tmp_path / "source.sqlite3"
+            with patch.object(ride, "DB", src):
+                fixtures.seed()
+                with ride.database() as c:
+                    c.execute(
+                        "INSERT INTO sessions(token,uid,expires) VALUES(?,?,?)",
+                        (ride.digest("tok"), "22CS1048", ride.now() + 3600),
+                    )
+                original_bytes = src.read_bytes()
+                result = migrator.migrate(
+                    src, dry_run=True, backup_dir=tmp_path / "backups"
+                )
+                self.assertFalse(result["migrated"])
+                self.assertTrue(Path(result["backup"]).is_file())
+                self.assertEqual(src.read_bytes(), original_bytes)
+                self.assertEqual(result["source_counts"]["users"], 6)
+                self.assertEqual(result["source_counts"]["sessions"], 1)
+                # Ensure backup itself is a valid SQLite copy with matching data.
+                bconn = sqlite3.connect(result["backup"])
+                try:
+                    self.assertEqual(
+                        bconn.execute("SELECT COUNT(*) FROM users").fetchone()[0], 6
+                    )
+                finally:
+                    bconn.close()
+
+    def test_migration_includes_every_sqlite_column(self):
+        with sqlite3.connect(":memory:") as c:
+            c.executescript((ride.ROOT / "shared/schema.sql").read_text())
+            tables = {
+                t
+                for t, in c.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            self.assertEqual(tables, set(dict(migrator.TABLES)))
+            for name, cols in migrator.TABLES:
+                self.assertEqual(
+                    set(cols), {r[1] for r in c.execute(f"PRAGMA table_info({name})")}
+                )
+
+
+@unittest.skipUnless(
+    os.environ.get("TEST_DATABASE_URL"),
+    "Set TEST_DATABASE_URL to a disposable PostgreSQL database to run live tests.",
+)
+class LivePostgresTests(unittest.TestCase):
+    def test_migrate_and_run_office_and_rider_workflows(self):
+        import server
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source = tmp / "college.sqlite3"
+        with patch.object(ride, "DB", source):
+            fixtures.seed()
+            fixtures.trip()
+            with ride.database() as c:
+                secret = ride.one(
+                    c, "SELECT secret FROM administrators WHERE uid=?", fixtures.DEMO_ID
+                )["secret"]
+                office.invite(c, "22CS1049")
+                security.record_auth_failure(c, "fixture", ride.now())
+                security.audit(c, "migration_fixture", actor="fixture")
+                c.execute(
+                    "UPDATE case_state SET verified_by=?,verified_at=?",
+                    (fixtures.DEMO_ID, ride.now()),
+                )
+                c.execute("UPDATE trips SET gps_ts=?", (ride.now(),))
+        self.enterContext(
+            patch.dict(os.environ, DATABASE_URL=os.environ["TEST_DATABASE_URL"])
+        )
+        self.enterContext(
+            patch.object(
+                index,
+                "stored_request",
+                side_effect=AssertionError("Unexpected Blob access"),
+            )
+        )
+        self.addCleanup(index._ensure_pg_init.cache_clear)
+        result = migrator.migrate(source)
+        self.assertEqual(result["source_counts"], result["postgres_counts"])
+        self.assertEqual(len(result["source_counts"]), 16)
+        self.assertEqual(result["mismatches"], [])
+        self.assertTrue(server.local_health()["storage"])
+
+        def call(action, token="", **params):
+            return index.run(
+                action,
+                params,
+                {
+                    "REMOTE_ADDR": "database-test",
+                    "HTTP_AUTHORIZATION": "Bearer " + token,
+                },
+            )
+
+        student = call("login", role="student", id="22CS1048", password="RideDemo!26")[
+            "token"
+        ]
+        rider = call("state", student)
+        self.assertEqual(rider["user"]["role"], "student")
+        self.assertEqual(rider["trip"]["bus"], "12")
+        self.assertIn("Perumbakkam", rider["plan"])
+        session = call("devices", student)["devices"][0]["id"]
+        with patch.object(server, "deliver", side_effect=lambda rid: {"id": rid}):
+            report = call("report", student, kind="Overcrowding", details="Test case")
+        self.assertGreater(report["id"], result["source_counts"]["reports"])
+        token = call(
+            "login",
+            role="admin",
+            id=fixtures.DEMO_ID,
+            password="RideDemo!26",
+            scope="Super Administrator",
+            email="transport.admin@example.test",
+            code=admin.totp(secret, ride.now() // 30),
+        )["token"]
+        state = call("admin-state", token)
+        self.assertTrue(
+            any(x["event"] == "migration_fixture" for x in state["security"])
+        )
+        self.assertTrue(
+            any(x["verified_by"] == fixtures.DEMO_ID for x in state["cases"])
+        )
+        call("admin-bus", token, bus="55", plate="TN 00 XX 1555")
+        invitation = call(
+            "admin-enrol",
+            token,
+            role="student",
+            uid="S103",
+            name="New Rider",
+            route="04",
+            stop="Perumbakkam",
+        )
+        key = call("admin-reissue", token, uid="S103")["activation"]
+        self.assertNotEqual(key, invitation["activation"])
+        index.run(
+            "activate",
+            {"token": key, "password": "New student password"},
+            {"REMOTE_ADDR": "activation-test"},
+        )
+        call("admin-revoke-session", token, id=session)
+        with self.assertRaises(ride.Problem):
+            call("state", student)
+        call("logout", token)
+
+
+if __name__ == "__main__":
+    unittest.main()

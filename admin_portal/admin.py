@@ -79,7 +79,7 @@ def state(c, u, scope):
         c,
         "SELECT * FROM ("
         + CASES
-        + ") WHERE area IN ("
+        + ") AS cases WHERE area IN ("
         + ",".join("?" for _ in allowed)
         + ") ORDER BY id DESC",
         *allowed,
@@ -265,6 +265,7 @@ def dispatch(c, r, t, p):
 def change(c, u, p, access):
     ROUTES = ride.network(c)["routes"]
     rid = p["id"]
+    ride.db.lock_update(c, f"report:{rid}")
     r = one(c, CASES + " WHERE r.id=?", rid)
     require(r and r["area"] in access, "No access to that report.", 403)
     require(
@@ -273,7 +274,7 @@ def change(c, u, p, access):
         409,
     )
     c.execute(
-        "INSERT OR IGNORE INTO case_state(report,bus) VALUES(?,?)", (rid, r["bus"])
+        "INSERT INTO case_state(report,bus) VALUES(?,?) ON CONFLICT DO NOTHING", (rid, r["bus"])
     )
     t = by_id(c, r["trip"])
     op = p["op"]

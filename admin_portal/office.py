@@ -27,6 +27,7 @@ def setup(c, p):
         "Check the private setup key.",
         403,
     )
+    ride.db.lock_update(c, "first-office")
     require(
         not one(c, "SELECT uid FROM administrators LIMIT 1"),
         "The transport office has already been set up.",
@@ -71,6 +72,7 @@ def setup(c, p):
 
 def activate(c, p):
     token = ride.digest(p.get("token", ""))
+    ride.db.lock_update(c, "activation:" + token)
     a = one(
         c,
         """SELECT uid FROM activations a JOIN users u ON a.uid=u.id
@@ -92,7 +94,8 @@ def activate(c, p):
 
 def save_network(c, net):
     c.execute(
-        "INSERT OR REPLACE INTO transport_network(id,config) VALUES(1,?)",
+        "INSERT INTO transport_network(id,config) VALUES(1,?) "
+        "ON CONFLICT(id) DO UPDATE SET config=excluded.config",
         (json.dumps(net),),
     )
 
@@ -155,13 +158,15 @@ def add_route(net, p):
 def invite(c, uid):
     token = secrets.token_urlsafe(32)
     c.execute(
-        "INSERT OR REPLACE INTO activations VALUES(?,?,?)",
+        "INSERT INTO activations(token,uid,expires) VALUES(?,?,?) "
+        "ON CONFLICT(uid) DO UPDATE SET token=excluded.token,expires=excluded.expires",
         (ride.digest(token), uid, ride.now() + 86400),
     )
     return token
 
 
 def manage(c, u, action, p):
+    ride.db.lock_update(c, "manage-transport")
     net = ride.network(c)
     if action == "admin-route":
         number = add_route(net, p)

@@ -53,6 +53,8 @@ def main():
     rot.add_argument("id", type=str.upper)
     args = cli.parse_args()
     if args.action == "backup":
+        if ride.db.is_postgres():
+            cli.error("backup only handles SQLite. Use the PostgreSQL backup tools for this database.")
         info = security.backup_database(ride.DB, args.dest)
         print(f"Backup saved: {info['path']} ({info['bytes']} bytes) sha256={info['sha256']}")
         return

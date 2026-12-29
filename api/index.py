@@ -1,6 +1,7 @@
 """Private college storage and optional, isolated short-lived practice trips."""
 
 import os, re, json, zlib, sqlite3, time, sys
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 from urllib.request import Request, urlopen
@@ -8,7 +9,7 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
-from shared import security
+from shared import db as storage, security
 from student_teacher_driver import ride
 
 
@@ -176,7 +177,17 @@ def run(action, p, env):
     return transact(action, p, env)
 
 
+@lru_cache(maxsize=1)
+def _ensure_pg_init():
+    # The database advisory lock also protects concurrent cold starts.
+    ride.init()
+
+
 def transact(action, p, env, practice=None):
+    # Practice accounts always use their own expiring SQLite snapshot.
+    if not practice and storage.is_postgres():
+        _ensure_pg_init()
+        return server.api(action, p, env)
     path = practice["path"] if practice else "college/v1/transport.bin"
     for attempt in range(3):
         raw, etag = stored_request(path)
@@ -266,7 +277,8 @@ def app(environ, start_response):
         if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
             result = {
                 "service": "SJCE Ride",
-                "storage": bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
+                "storage": storage.is_postgres() or bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
+                "database": "postgres" if storage.is_postgres() else "blob-sqlite",
                 "roles": 4,
             }
         else:
