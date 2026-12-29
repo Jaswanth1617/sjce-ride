@@ -36,7 +36,7 @@ class HostedTests(unittest.TestCase):
     def setup_office(self):
         self.key = secrets.token_urlsafe(36)
         secret = base64.b32encode(secrets.token_bytes(20)).decode()
-        env = patch.dict(os.environ, RIDE_SETUP_KEY=self.key)
+        env = patch.dict(os.environ, RIDE_SETUP_KEY=self.key, RIDE_PREVIEW_SETUP_KEY=self.key)
         env.start()
         self.addCleanup(env.stop)
         self.info = dict(
@@ -252,6 +252,69 @@ class HostedTests(unittest.TestCase):
         self.call("logout", d)
         with self.assertRaises(ride.Problem):
             self.call("state", d)
+
+    def test_preview_sign_in_and_office_are_isolated(self):
+        self.enterContext(patch.dict(
+            os.environ, VERCEL_ENV="preview", BLOB_READ_WRITE_TOKEN="mock",
+            DATABASE_URL="postgresql://127.0.0.1:1/college", RIDE_DOMAIN="example.org",
+            SMTP_HOST="mail", SMTP_USER="user", SMTP_PASSWORD="pass", SMTP_FROM="from",
+        ))
+        import json
+        from io import BytesIO
+
+        # Reproduce the browser's startup request under Vercel's preview flag.
+        response = []
+        payload = index.app(
+            dict(PATH_INFO="/api/config", HTTP_HOST="preview.vercel.app",
+                 HTTP_ORIGIN="https://preview.vercel.app", REQUEST_METHOD="POST",
+                 CONTENT_TYPE="application/json", CONTENT_LENGTH="2",
+                 **{"wsgi.input": BytesIO(b"{}")}),
+            lambda status, headers: response.append(status),
+        )
+        self.assertEqual(response, ["200 OK"])
+        self.assertFalse(json.loads(b"".join(payload))["registration"])
+        with patch.dict(os.environ, RIDE_SETUP_KEY="x"*40):
+            with self.assertRaises(ride.Problem) as denied:
+                self.call("setup", key="x"*40)
+            self.assertEqual(denied.exception.status, 403)
+        token = self.setup_office()
+        self.route(token)
+        self.assertTrue(self.call("admin-state", token)["routes"])
+        self.assertEqual(set(self.files), {"preview/v1/transport.bin"})
+        with patch.dict(os.environ, VERCEL_ENV="production", DATABASE_URL=""):
+            with self.assertRaises(ride.Problem):
+                self.call("admin-state", token)
+        with patch.dict(os.environ, BLOB_READ_WRITE_TOKEN=""):
+            with self.assertRaises(ride.Problem) as missing:
+                self.call("login", role="student", id="X", password="invalid")
+            self.assertEqual(missing.exception.status, 503)
+
+    @patch.dict(os.environ, VERCEL_ENV="preview", BLOB_READ_WRITE_TOKEN="mock")
+    def test_preview_trip_login_never_reads_college_records(self):
+        import json
+
+        config = dict(expires=ride.now()+600, network=json.loads(
+            (ride.ROOT / "tests/network.json").read_text()), accounts={})
+        password = secrets.token_urlsafe(20)
+        for role in ("student", "teacher", "driver"):
+            config["accounts"][role.upper()] = dict(
+                name=role, role=role, hash=ride.password(password),
+                route="04", stop="Perumbakkam", buses="12")
+        with patch.dict(os.environ, RIDE_TRIAL=json.dumps(config), RIDE_PREVIEW_TRIAL=""):
+            self.assertIsNone(index.practice_config())
+        with patch.dict(os.environ, RIDE_PREVIEW_TRIAL=json.dumps(config)), patch.object(
+            index, "stored_request", wraps=self.request
+        ) as storage:
+            for role in ("student", "teacher", "driver"):
+                token = self.call("login", role=role, id=role, password=password)["token"]
+                self.assertEqual(self.call("state", token)["user"]["role"], role)
+            with self.assertRaises(ride.Problem):
+                self.call("login", role="student", id="student", password="bad")
+            self.assertTrue(all(call.args[0].startswith(("temporary/preview/", "preview/"))
+                                for call in storage.call_args_list))
+            with patch.dict(os.environ, VERCEL_ENV="production", RIDE_TRIAL=json.dumps(config)):
+                with self.assertRaises(ride.Problem):
+                    self.call("state", token)
 
     def test_practice_is_isolated_and_expires(self):
         import json

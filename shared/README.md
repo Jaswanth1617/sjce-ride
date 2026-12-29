@@ -14,6 +14,12 @@ Set either `DATABASE_URL` or `SUPABASE_DB_URL` to use PostgreSQL for college rec
 
 Every request reads the snapshot and writes replace the full snapshot. This approach suits small pilots. Set up independent backups, test restoration and move to a transactional database before high-volume fleet use. Verify route data, privacy settings, emergency procedures and access controls with the college.
 
+### Vercel previews
+
+The login page loads its configuration through `POST /api/config`. Previews use the private Blob path `preview/v1/transport.bin` and ignore college database URLs. Configure a separate private preview store when available. Previews on one store share the same preview office. Use synthetic data only. Email registration and notification delivery are disabled in preview.
+
+Set a random `RIDE_PREVIEW_SETUP_KEY` of at least 32 characters in the Preview environment for first-time setup at `/admin#setup`. Use a separate `RIDE_PREVIEW_TRIAL` for expiring trip accounts in the format below. Their trips are separate from both offices. The preview health check reads the private storage path. Also test a real sign-in after each deployment.
+
 ### Temporary practice trips
 
 The hosted service defaults to college accounts only. An optional sensitive server setting, `RIDE_TRIAL`, enables an isolated trip for three temporary users. Its JSON contains an `expires` Unix timestamp in seconds, a `network` with the same structure as the college network, and `accounts` keyed by uppercase ID. Provide one student, one teacher and one driver with a name, role and salted password hash. Riders need a route and stop. The driver needs a bus assignment in `buses`. Keep credentials out of source control.

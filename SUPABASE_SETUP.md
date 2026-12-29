@@ -34,7 +34,7 @@ The [migration tool](scripts/migrate_sqlite_to_postgres.py) expects a SQLite fil
 
 ## Vercel and rollback
 
-Configure the database URL in the intended Vercel environment and redeploy after verification. The existing preview isolation guard stays in place. College requests use PostgreSQL when configured. The optional `RIDE_TRIAL` accounts still require a separate private Blob store token. Hosted `/api/health` identifies the configured backend. Confirm connectivity with an authenticated request.
+Configure the database URL in the intended Vercel environment and redeploy after verification. [Vercel previews](shared/README.md#vercel-previews) use isolated Blob storage. Production college requests use PostgreSQL when configured. The optional `RIDE_TRIAL` accounts still require a separate private Blob store token. Hosted `/api/health` identifies the configured backend. Confirm connectivity with an authenticated request.
 
 Keep the source backup. To switch back, stop writes, reconcile any new PostgreSQL records, remove both database URL settings and restart or redeploy. Switching storage does not synchronize records. The commands `manage.py backup` and `verify-backup` are for SQLite files. Use PostgreSQL backup tools for PostgreSQL deployments.
 

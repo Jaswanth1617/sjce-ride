@@ -91,7 +91,9 @@ def deliver(num):
             num,
         )
     status = "Received by transport office"
-    if os.getenv("RIDE_OFFICE_EMAIL") and os.getenv("SMTP_HOST"):
+    if os.getenv("VERCEL_ENV") == "preview":
+        status = "Saved to the preview office only"
+    elif os.getenv("RIDE_OFFICE_EMAIL") and os.getenv("SMTP_HOST"):
         try:
             mail(
                 os.environ["RIDE_OFFICE_EMAIL"],
@@ -281,7 +283,7 @@ def api(action, p, env):
         "Too many requests. Please try again shortly.",
         429,
     )
-    registration = all(
+    registration = os.getenv("VERCEL_ENV") != "preview" and all(
         os.getenv(k)
         for k in ("RIDE_DOMAIN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
     )

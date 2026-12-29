@@ -34,8 +34,11 @@ REDACT_KEYS = frozenset(
         "blob_read_write_token",
         "ride_encryption_key",
         "ride_trial",
-    "database_url",
-    "supabase_db_url",
+        "ride_preview_trial",
+        "ride_preview_setup_key",
+        "ride_setup_key",
+        "database_url",
+        "supabase_db_url",
         "apikey",
         "api_key",
     }

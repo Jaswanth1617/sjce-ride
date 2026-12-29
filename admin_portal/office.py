@@ -20,7 +20,8 @@ def check_password(p):
 
 
 def setup(c, p):
-    key = os.environ.get("RIDE_SETUP_KEY", "")
+    setting = "RIDE_PREVIEW_SETUP_KEY" if os.getenv("VERCEL_ENV") == "preview" else "RIDE_SETUP_KEY"
+    key = os.getenv(setting, "")
     require(
         len(key) >= 32
         and secrets.compare_digest(key.encode(), p.get("key", "").strip().encode()),
