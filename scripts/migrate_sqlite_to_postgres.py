@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 
 from shared import db
 
-# Exact foreign-key dependency order for all 16 tables in shared/schema.sql.
+# Exact foreign-key dependency order for all tables in shared/schema.sql.
 TABLES = [
     (
         "users",
@@ -107,6 +107,27 @@ TABLES = [
         ["id", "created", "severity", "event", "actor", "ip", "target", "details"],
     ),
     ("office_log", ["id", "created", "admin", "report", "action", "details"]),
+    ("service_days", ["day", "label", "college", "home", "reporting", "closed"]),
+    ("bus_plans", ["bus", "route", "capacity", "bay", "lat", "lon"]),
+    ("pass_profiles", ["uid", "department", "batch", "valid_until", "photo"]),
+    ("pass_suspensions", ["uid"]),
+    (
+        "stop_changes",
+        [
+            "report",
+            "uid",
+            "base_route",
+            "base_stop",
+            "new_route",
+            "new_stop",
+            "start_day",
+            "end_day",
+            "decision",
+        ],
+    ),
+    ("late_runs", ["trip", "expected", "actual", "approved", "reason"]),
+    ("hold_checks", ["hold", "method", "stamp"]),
+    ("push_devices", ["endpoint", "uid", "session_hash", "subscription"]),
 ]
 
 IDENTITY_TABLES = [
@@ -135,6 +156,8 @@ FK_CHECKS = [
     ("holds.uid -> users.id", "holds", "uid", "users", "id"),
     ("holds.trip -> trips.id", "holds", "trip", "trips", "id"),
     ("messages.uid -> users.id", "messages", "uid", "users", "id"),
+    ("stop_changes.uid -> users.id", "stop_changes", "uid", "users", "id"),
+    ("stop_changes.report -> reports.id", "stop_changes", "report", "reports", "id"),
     ("reports.uid -> users.id", "reports", "uid", "users", "id"),
     ("reports.trip -> trips.id", "reports", "trip", "trips", "id"),
     ("events.trip -> trips.id", "events", "trip", "trips", "id"),

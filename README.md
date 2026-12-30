@@ -4,6 +4,20 @@
 
 SJCE Ride helps students and teachers track their college bus and request a pickup at their assigned stop. Drivers see who is waiting. The transport office can monitor the fleet, respond to complaints and coordinate help during a delay or emergency.
 
+## Bus 2.0
+
+The links above open production. This branch has a separate preview. Use synthetic data for testing and keep real transport records in the college environment.
+
+| Role | Where to look |
+| --- | --- |
+| Students and teachers | Home includes the route, reminders, walking time, bay map and service calendar. Open **Bus pass** to show your photo and ID, assigned bus, route, stop, validity, live IST clock and any approved late entry. Staff can check it visually. |
+| Drivers | Ride retains the current trip and check-ins. Profile retains language and sound. The [Android driver build](mobile/README.md) adds optional background GPS. |
+| Transport office | Dashboard includes calendar, allocation, passes, late arrival review and monthly CSV exports. See [office setup](admin_portal/README.md). |
+
+For a temporary stop change, choose **Request change** on Home, select a listed location and set the dates. A super administrator reviews the request in **Queries & Complaints**. Both trips use the approved stop through the last selected date (IST), then the regular stop returns automatically. Use enrolled accounts in the same workspace for this flow. Practice trips are isolated from the office.
+
+The two portals share [campus rules](student_teacher_driver/campus.py). New tables are created at startup in SQLite and PostgreSQL. Take a backup before upgrading a real database. Preview office and practice data have separate Bus 2.0 storage paths.
+
 ## Where to find the code
 
 | Portal | Screens and styles | Backend |
@@ -35,7 +49,7 @@ SJCE Ride starts with an empty fleet, roster and trip history. All four roles sh
 
 ## Run locally
 
-Set up a separate local setup key using the [server guide](shared/README.md). Use Python 3.11 or newer with OpenSSL support. SQLite runs without additional packages. For PostgreSQL, follow the [Supabase guide](SUPABASE_SETUP.md). Run from the repository root.
+Set up a separate local setup key using the [server guide](shared/README.md). Use Python 3.11 or newer with OpenSSL support. Install the portal dependencies with `python -m pip install -r requirements.txt` for passes, photos, push delivery and database support. For PostgreSQL, follow the [Supabase guide](SUPABASE_SETUP.md). Run from the repository root.
 
 | Platform | Start the server |
 | --- | --- |
@@ -46,7 +60,7 @@ Open [student, teacher and driver sign-in](http://127.0.0.1:8765/) or [admin sig
 
 Open [backend health](http://127.0.0.1:8765/api/health) to check that the local server can read its database. The portals send JSON objects to `POST /api/<action>`. For example, `POST /api/config` with `{}` returns the active mode. Sign-in returns a token that the portals send as `Authorization: Bearer <token>` for trip and office operations.
 
-Run the automated tests with `python -m unittest -v`. The tests use isolated databases.
+Run the automated tests with `python -m unittest -v`. The tests use isolated databases. For an optional four-role browser test with a local database, install Playwright and Chromium and run `python -m tests.browser_smoke`. Set `RIDE_TEST_CHROMIUM` to your executable if needed.
 
 ## Guides
 

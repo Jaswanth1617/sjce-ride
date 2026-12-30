@@ -9,12 +9,12 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
-from shared import db as storage, security
+from shared import db as storage, security, push
 from student_teacher_driver import ride
 
 
 # Increment when ride.init() must upgrade existing private snapshots.
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 4
 
 
 class Conflict(Exception):
@@ -83,7 +83,7 @@ def practice_config():
             "driver",
         }:
             return None
-        prefix = "temporary/preview/" if preview() else "temporary/roles/"
+        prefix = "temporary/preview/bus2/" if preview() else "temporary/roles/"
         config["path"] = prefix + ride.digest(raw) + ".bin"
         return config
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -129,6 +129,9 @@ def practice_request(db, action, p, env):
             "report",
             "pickup",
             "prefs",
+            "ride-pass",
+            "stop-options",
+            "ready",
             "start",
             "gps",
             "capacity",
@@ -144,6 +147,8 @@ def practice_request(db, action, p, env):
     token = env["HTTP_AUTHORIZATION"].removeprefix("Bearer trial.")
     with db:
         result = ride.operate(db, token, action, p)
+    if "pushKey" in result:
+        result["pushKey"] = None
     if "office" in result:
         result["office"] = ""
     if action == "report":
@@ -201,13 +206,14 @@ def transact(action, p, env, practice=None):
             _ensure_pg_init()
         return server.api(action, p, env)
     elif preview():
-        path = "preview/v1/transport.bin"
+        path = "preview/bus2/transport.bin"
     else:
         path = "college/v1/transport.bin"
     if preview():
         ride.require(os.getenv("BLOB_READ_WRITE_TOKEN"),
                      "Preview storage is unavailable.", 503)
     for attempt in range(3):
+        push.reset_attempt()
         raw, etag = stored_request(path)
         if raw is not None and not etag:
             raise RuntimeError("Missing storage version")
@@ -307,7 +313,7 @@ def app(environ, start_response):
             elif preview():
                 ride.require(configured, "Preview storage is unavailable.", 503)
                 # Probe the same private store used at sign-in, without writing.
-                stored_request("preview/v1/transport.bin")
+                stored_request("preview/bus2/transport.bin")
             result = {
                 "service": "SJCE Ride",
                 "storage": configured,
@@ -316,7 +322,8 @@ def app(environ, start_response):
             }
         else:
             payload = server.read_json(environ, bounded_stream=True)
-            result = run(op, payload, environ)
+            with push.after_save():
+                result = run(op, payload, environ)
     except ride.Problem as e:
         code = e.status
         result = {"error": str(e)}

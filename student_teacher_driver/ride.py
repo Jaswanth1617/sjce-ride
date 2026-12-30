@@ -4,7 +4,7 @@ import json, os, sqlite3, re, math, secrets, hashlib, time, datetime as dt
 from pathlib import Path
 from contextlib import contextmanager
 from contextvars import ContextVar
-from shared import db, security
+from shared import db, security, push
 
 REQUEST_DB = ContextVar("request_db", default=None)
 
@@ -87,7 +87,9 @@ def init():
                 c.execute("ALTER TABLE sessions ADD COLUMN device TEXT DEFAULT ''")
             ccols = {r[1] for r in c.execute("PRAGMA table_info(case_state)")}
             if "verified_by" not in ccols:
-                c.execute("ALTER TABLE case_state ADD COLUMN verified_by TEXT REFERENCES administrators")
+                c.execute(
+                    "ALTER TABLE case_state ADD COLUMN verified_by TEXT REFERENCES administrators"
+                )
             if "verified_at" not in ccols:
                 c.execute("ALTER TABLE case_state ADD COLUMN verified_at INTEGER")
         security.cleanup_stale_data(c, now())
@@ -105,16 +107,22 @@ def network(c):
 
 
 def note(c, uid, body, kind="trip", key=None):
-    c.execute(
+    created = c.execute(
         "INSERT INTO messages(uid,created,body,kind,dedup) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
         (uid, now(), body, kind, key),
     )
 
+    if created.rowcount and kind in ("alarm", "incident", "pickup"):
+        push.collect(c, uid, kind, now(), body)
+
 
 def audience(c, t):
     return c.execute(
-        "SELECT id,stop,prefs FROM users WHERE active=1 AND route IN (SELECT route FROM claims WHERE trip=?)",
-        (t["id"],),
+        """SELECT u.id,COALESCE(x.new_stop,u.stop) AS stop,u.prefs FROM users u
+        LEFT JOIN stop_changes x ON x.uid=u.id AND x.decision='Approved'
+        AND ? BETWEEN x.start_day AND x.end_day
+        WHERE u.active=1 AND COALESCE(x.new_route,u.route) IN (SELECT route FROM claims WHERE trip=?)""",
+        (t["day"], t["id"]),
     ).fetchall()
 
 
@@ -202,6 +210,21 @@ def alerts(c, t):
         rules = []
         if pref["stops"] and remaining <= pref["stops"]:
             rules.append("distance")
+        walk = pref.get("walk", 0)
+        if (
+            walk
+            and t["direction"] == "college"
+            and eta <= walk + 2
+            and t.get("gps")
+            and now() - t["gps"] <= 45
+        ):
+            note(
+                c,
+                r["id"],
+                f"{bus} · Leave for {r['stop']} now. About {eta} min to arrival.",
+                "alarm",
+                key + "depart",
+            )
         if pref["minutes"] and eta <= pref["minutes"]:
             rules.append("time")
         rules = [
@@ -253,7 +276,7 @@ def itinerary(routes, direction, routes_map):
         stops = routes_map[route]
         for i, stop in enumerate(stops):
             if stop not in path:
-                common = next(s for s in stops[i + 1:] if s in path)
+                common = next(s for s in stops[i + 1 :] if s in path)
                 path.insert(path.index(common), stop)
     return path[::-1] if direction == "home" else path
 
@@ -261,6 +284,11 @@ def itinerary(routes, direction, routes_map):
 def start(c, u, p):
     n = network(c)
     ROUTES, BUSES, SLOTS = n["routes"], n["buses"], n["slots"]
+    from . import campus
+
+    plan = campus.calendar(c, n, DAY(now()))
+    require(not plan["closed"], "Transport is closed today.", 409)
+    SLOTS = plan
     routes = p["routes"]
     require(
         type(routes) == list
@@ -285,6 +313,8 @@ def start(c, u, p):
         409,
     )
     day = DAY(now())
+    for route in sorted(routes):
+        db.lock_update(c, "route-start:" + route)
     path = itinerary(routes, direction, ROUTES)
     try:
         num = db.insert_id(
@@ -316,7 +346,12 @@ def start(c, u, p):
             "This trip slot, driver or bus is already claimed. Refresh and choose another.",
             409,
         )
+    if direction == "home":
+        c.execute(
+            "UPDATE holds SET stop=? WHERE trip=? AND status='waiting'", (path[0], num)
+        )
     t = by_id(c, num)
+    campus.record_start(c, t, plan)
     for a in audience(c, t):
         note(c, a["id"], f"Bus {bus} has started towards {direction}.")
     for s, totals in counts(c, t).items():
@@ -346,6 +381,9 @@ def arrive(c, t):
         (phase, now(), now() + 60 if n else None, now(), t["id"]),
     )
     event(c, t, "arrived")
+    from . import campus
+
+    campus.arrival(c, t)
     if n:
         note(
             c,
@@ -421,7 +459,7 @@ def driver_action(c, t, action, p):
         )
         net = network(c)
         if os.getenv("RIDE_SHIFT_ENFORCE") == "1":
-            slot_time = net.get("slots", {}).get(t["direction"])
+            slot_time = t["slot"]
             if slot_time and not security.within_shift_window(slot_time, now(), IST):
                 security.audit(
                     c,
@@ -431,14 +469,20 @@ def driver_action(c, t, action, p):
                     severity="warn",
                     details=f"slot={slot_time}",
                 )
-                raise Problem("Location updates are only accepted during your shift window.", 403)
+                raise Problem(
+                    "Location updates are only accepted during your shift window.", 403
+                )
         try:
             lat, lon, acc, fix_ts = security.validate_gps_fix(
                 p, t, net.get("stops", {}), now()
             )
         except ValueError as err:
             msg = str(err)
-            if "jump" in msg.lower() or "outside" in msg.lower() or "replayed" in msg.lower():
+            if (
+                "jump" in msg.lower()
+                or "outside" in msg.lower()
+                or "replayed" in msg.lower()
+            ):
                 security.audit(
                     c,
                     "gps_anomaly",
@@ -449,7 +493,11 @@ def driver_action(c, t, action, p):
                 )
                 if "jump" in msg.lower():
                     security.check_suspicious_burst(
-                        c, "gps_anomaly", actor=t["driver"], now_ts=now(), revoke_sessions=False
+                        c,
+                        "gps_anomaly",
+                        actor=t["driver"],
+                        now_ts=now(),
+                        revoke_sessions=False,
                     )
             raise Problem(msg, 400)
         c.execute(
@@ -526,7 +574,12 @@ def pickup(c, u, t, direction, status):
         "Invalid pickup choice.",
     )
     day = DAY(now())
-    stop = u["stop"]
+    from . import campus
+
+    net = network(c)
+    stop = campus.boarding(net, u, direction)
+    if status == "waiting":
+        require(not campus.calendar(c, net, day)["closed"], "No service today.", 409)
     old = one(
         c,
         "SELECT * FROM holds WHERE day=? AND direction=? AND uid=?",
@@ -571,9 +624,11 @@ def pickup(c, u, t, direction, status):
     )
     c.execute(
         """INSERT INTO holds(day,direction,uid,route,stop,status,stamp,trip) VALUES(?,?,?,?,?,?,?,?)
-        ON CONFLICT(day,direction,uid) DO UPDATE SET status=excluded.status,stamp=excluded.stamp,trip=excluded.trip""",
+        ON CONFLICT(day,direction,uid) DO UPDATE SET status=excluded.status,stamp=excluded.stamp,trip=excluded.trip,route=excluded.route,stop=excluded.stop""",
         (day, direction, u["id"], u["route"], stop, status, time.time(), t and t["id"]),
     )
+    if old and status != "boarded":
+        c.execute("DELETE FROM hold_checks WHERE hold=?", (old["id"],))
     if t:
         n = sum(counts(c, t).get(stop, {}).values())
         if n == 0 and t["phase"] == "waiting" and t["path"][t["idx"]] == stop:
@@ -618,6 +673,7 @@ def snapshot(c, u, direction):
         slots=SLOTS,
         office=os.getenv("RIDE_OFFICE_PHONE", ""),
         tiles=street_tiles_enabled(),
+        pushKey=push.public_key(),
     )
     if t:
         if t["phase"] == "complete":
@@ -668,7 +724,7 @@ def snapshot(c, u, direction):
                 AND stamp<=? AND ((trip IS NULL AND route=?) OR trip=?)""",
                 day,
                 direction,
-                u["stop"],
+                ROUTES[u["route"]][-1] if direction == "home" else u["stop"],
                 hold["stamp"],
                 u["route"],
                 t and t["id"],
@@ -685,10 +741,19 @@ def snapshot(c, u, direction):
             if t["phase"] == "ended":
                 t["lat"] = t["lon"] = t["gps"] = None
                 t["fresh"] = False
+    from . import campus
+
+    campus.enrich(c, u, t, data, n)
+    if "until" in u:
+        data["temporaryStop"] = dict(
+            until=u["until"], regular=u["regular_stop"], route=u["regular_route"]
+        )
     data["reports"] = [
         dict(r)
         for r in c.execute(
-            "SELECT r.id,r.created,r.kind,r.details,r.delivery,COALESCE(s.status,'New') status FROM reports r LEFT JOIN case_state s ON s.report=r.id WHERE r.uid=? ORDER BY r.id DESC LIMIT 12",
+            """SELECT r.id,r.created,r.kind,r.details,r.delivery,COALESCE(x.decision,s.status,'New') status,
+                x.start_day,x.end_day FROM reports r LEFT JOIN case_state s ON s.report=r.id
+                LEFT JOIN stop_changes x ON x.report=r.id WHERE r.uid=? ORDER BY r.id DESC LIMIT 12""",
             (u["id"],),
         )
     ]
@@ -710,7 +775,25 @@ def operate(c, token, action, p):
         now(),
     )
     require(u, "Sign in to continue.", 401)
+    from . import campus, stop_changes
+
+    if action == "stop-options":
+        require(u["role"] in ("student", "teacher"), "Riders only.", 403)
+        return stop_changes.options(c, u)
+    if u["role"] in ("student", "teacher"):
+        if action in ("pickup", "ready") or (
+            action == "report" and p.get("kind") == "Stop change"
+        ):
+            db.lock_update(c, "assignment:" + u["id"])
+        u = stop_changes.effective(c, u)
+    if action == "ride-pass":
+        direction = p.get("direction", "college")
+        require(direction in ("college", "home"), "Choose a direction.")
+        return campus.card(c, u, direction)
+    if action == "subscribe":
+        return push.register(c, u, p, digest(token))
     if action == "logout":
+        c.execute("DELETE FROM push_devices WHERE session_hash=?", (digest(token),))
         c.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
         security.audit(c, "logout", actor=u["id"], details=u["role"])
         return {}
@@ -745,7 +828,9 @@ def operate(c, token, action, p):
                 "DELETE FROM sessions WHERE rowid=? AND uid=?", (sid, u["id"])
             ).rowcount
             require(deleted > 0, "Device session not found.", 404)
-        security.audit(c, "device_revoked", actor=u["id"], details=f"all={p.get('all') is True}")
+        security.audit(
+            c, "device_revoked", actor=u["id"], details=f"all={p.get('all') is True}"
+        )
         return {"ok": True}
     if u["role"] == "admin":
         from admin_portal import admin
@@ -761,7 +846,11 @@ def operate(c, token, action, p):
             details=u["role"],
         )
         security.check_suspicious_burst(
-            c, "unauthorized_admin_access", actor=u["id"], now_ts=now(), revoke_sessions=False
+            c,
+            "unauthorized_admin_access",
+            actor=u["id"],
+            now_ts=now(),
+            revoke_sessions=False,
         )
         raise Problem("Office access required.", 403)
 
@@ -771,7 +860,9 @@ def operate(c, token, action, p):
         db.lock_update(c, "driver:" + u["id"])
     t = get_trip(c, u, direction)
     expire(c, t)
-    if action == "read":
+    if action == "ready":
+        campus.confirm_ready(c, u, t, direction, p)
+    elif action == "read":
         last = p.get("last")
         require(type(last) == int and last >= 0, "Invalid message reference.")
         c.execute(
@@ -786,6 +877,8 @@ def operate(c, token, action, p):
         )
         kind = p.get("kind")
         details = security.clean_text(p.get("details"), 1, 1200)
+        if kind == "Stop change" and u["role"] in ("student", "teacher"):
+            request, details = stop_changes.prepare(c, u, p)
         allowed = (
             [
                 "Accident",
@@ -817,6 +910,12 @@ def operate(c, token, action, p):
                 t["lon"] if fresh else None,
             ),
         )
+        if kind == "Stop change":
+            c.execute(
+                """INSERT INTO stop_changes(report,uid,base_route,base_stop,new_route,new_stop,start_day,end_day)
+                VALUES(?,?,?,?,?,?,?,?)""",
+                (rid, *request),
+            )
         minutes = p.get("minutes") if kind == "Delay" else None
         require(
             minutes is None or (type(minutes) == int and 1 <= minutes <= 720),
@@ -826,6 +925,17 @@ def operate(c, token, action, p):
             "INSERT INTO case_state(report,bus,minutes) VALUES(?,?,?)",
             (rid, t and t["bus"], minutes),
         )
+        if t and kind == "Overcrowding":
+            total = one(
+                c,
+                "SELECT count(DISTINCT uid) AS n FROM reports WHERE trip=? AND kind='Overcrowding'",
+                t["id"],
+            )["n"]
+            if total >= 3:
+                c.execute(
+                    "UPDATE case_state SET urgent=1 WHERE report IN (SELECT id FROM reports WHERE trip=? AND kind='Overcrowding')",
+                    (t["id"],),
+                )
         if t and u["role"] == "driver":
             for a in audience(c, t):
                 note(
@@ -842,7 +952,7 @@ def operate(c, token, action, p):
         return {"id": rid}
     elif action == "pickup":
         require(u["role"] != "driver", "Rider access required.", 403)
-        if "stop" in p and p["stop"] != u["stop"]:
+        if "stop" in p and p["stop"] != campus.boarding(network(c), u, direction):
             security.audit(
                 c,
                 "idor_stop_attempt",
@@ -852,7 +962,11 @@ def operate(c, token, action, p):
                 details=f"assigned={u['stop']}",
             )
             security.check_suspicious_burst(
-                c, "idor_stop_attempt", actor=u["id"], now_ts=now(), revoke_sessions=True
+                c,
+                "idor_stop_attempt",
+                actor=u["id"],
+                now_ts=now(),
+                revoke_sessions=True,
             )
             raise Problem("Only your assigned stop is permitted.", 403)
         pickup(c, u, t, direction, p["status"])
@@ -869,19 +983,32 @@ def operate(c, token, action, p):
             and len(r["days"]) <= 7,
             "Invalid reminder settings.",
         )
+        walk = r.get("walk", json.loads(u["prefs"]).get("walk", 0))
+        require(
+            type(walk) == int and 0 <= walk <= 90,
+            "Select a walking time up to 90 minutes.",
+        )
+        r["walk"] = walk
         c.execute(
             "UPDATE users SET prefs=? WHERE id=?",
             (
                 json.dumps(
                     {
                         k: r[k]
-                        for k in ["stops", "minutes", "enabled", "vibrate", "days"]
+                        for k in [
+                            "stops",
+                            "minutes",
+                            "enabled",
+                            "vibrate",
+                            "days",
+                            "walk",
+                        ]
                     }
                 ),
                 u["id"],
             ),
         )
-        u = one(c, "SELECT * FROM users WHERE id=?", u["id"])
+        u["prefs"] = one(c, "SELECT prefs FROM users WHERE id=?", u["id"])["prefs"]
     elif action != "state":
         if u["role"] != "driver":
             security.audit(
@@ -893,7 +1020,11 @@ def operate(c, token, action, p):
                 details=u["role"],
             )
             security.check_suspicious_burst(
-                c, "unauthorized_driver_action", actor=u["id"], now_ts=now(), revoke_sessions=True
+                c,
+                "unauthorized_driver_action",
+                actor=u["id"],
+                now_ts=now(),
+                revoke_sessions=True,
             )
             raise Problem("Driver access required.", 403)
         if action == "start":

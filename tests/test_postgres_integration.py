@@ -187,7 +187,7 @@ class LivePostgresTests(unittest.TestCase):
         self.addCleanup(index._ensure_pg_init.cache_clear)
         result = migrator.migrate(source)
         self.assertEqual(result["source_counts"], result["postgres_counts"])
-        self.assertEqual(len(result["source_counts"]), 16)
+        self.assertEqual(len(result["source_counts"]), 24)
         self.assertEqual(result["mismatches"], [])
         self.assertTrue(server.local_health()["storage"])
 
@@ -233,6 +233,39 @@ class LivePostgresTests(unittest.TestCase):
             code=admin.totp(secret, ride.now() // 30),
         )["token"]
         state = call("admin-state", token)
+        call("admin-plan", token, route="04", bus="12", capacity=52, bay="Bay 02")
+        self.assertEqual(call("state", student)["parking"]["bay"], "Bay 02")
+        issued = call("ride-pass", student)
+        self.assertEqual(issued["id"], "22CS1048")
+        self.assertEqual(issued["bus"], "12")
+        self.assertNotIn("code", issued)
+        call("admin-pass-status", token, uid="22CS1048", suspend=True)
+        self.assertEqual(call("ride-pass", student)["status"], "Suspended")
+        call("admin-pass-status", token, uid="22CS1048", suspend=False)
+        tomorrow = ride.DAY(ride.now() + 86400)
+        with patch.object(server, "deliver", side_effect=lambda rid: {"id": rid}):
+            request = call(
+                "report",
+                student,
+                kind="Stop change",
+                route="07",
+                stop="Velachery",
+                startDay=tomorrow,
+                endDay=tomorrow,
+            )
+        call(
+            "admin-case",
+            token,
+            id=request["id"],
+            revision=0,
+            op="Approve stop",
+            confirmed=True,
+        )
+        self.assertEqual(call("state", student)["user"]["stop"], "Perumbakkam")
+        call("ready", student, method="manual")
+        self.assertEqual(
+            call("admin-analytics", token, month=state["day"][:7])["totals"]["trips"], 1
+        )
         self.assertTrue(
             any(x["event"] == "migration_fixture" for x in state["security"])
         )

@@ -34,7 +34,7 @@ The six office screens share one HTML page. The navigation changes the active vi
 
 - **Dashboard** shows active buses, GPS availability, pickups by route and stop, open tickets, incidents and pending applications. Counts come from this workspace. Assigned riders and hold confirmations cannot establish total bus occupancy.
 - **Live Fleet Tracking** plots driver GPS updates up to 45 seconds old. Search the trip list, inspect a route and post announcements to that trip's driver and assigned riders.
-- **Queries & Complaints** handles safety reviews, private responses, staff notes and resolutions. Only super administrators can approve a stop change. Both routes must be idle and the rider must have no outstanding pickup for today.
+- **Queries & Complaints** handles safety reviews, private responses, staff notes and resolutions. Filter by **Stop change** to see the requested route, stop, dates and duration. A super administrator can approve the exact request or decline it with a reason. If the change starts today, both routes must be idle and the rider must have no pending pickup. Future changes can be approved in advance. The regular stop resumes after the last day in India time. Older undated tickets retain the permanent reassignment flow.
 - **Emergency Center** records acknowledgement, assistance, a replacement reservation and a confirmed handover. A dispatch sends an in-app request. Staff must coordinate the physical handover before confirming the change of bus and driver. Closing the incident requires a passenger safety confirmation. This app does not contact emergency services.
 - **Delayed Buses** shows reported delays, optional duration in minutes, route history and rider updates. Timings are reported estimates. The app does not infer lateness from missing GPS fixes.
 
@@ -59,3 +59,14 @@ The [server](../server.py) checks the session and passes authorised operations t
 | `/api/admin-announce` | Send a message to a trip’s driver and assigned riders |
 | `/api/admin-route`, `/api/admin-bus` | Add transport records |
 | `/api/admin-enrol`, `/api/admin-reissue`, `/api/admin-disable` | Manage account access |
+
+## Bus 2.0 dashboard
+
+Super administrators and transport managers can open the following controls.
+
+- **College calendar** sets regular departure, reporting and return times. Date overrides handle exams, working Saturdays, holidays or half days. Closing service cancels outstanding holds for that date. Active trips block same-day timetable edits.
+- **Bus allocation** stores the planned route, permitted capacity, bay and optional coordinates. Spare bus suggestions consider current claims, replacement reservations and available drivers. The office decides which assignments to make. No trip is reassigned automatically.
+- **Bus passes** lets super administrators update a rider’s official portrait, department, year or designation and validity date. Passes without an expiry date follow active transport enrolment. Use **Suspend pass** or **Lift suspension** to change pass status independently of account access. Renewal changes the date and leaves a suspension in place. Staff inspect the pass visually. Opening a pass does not record attendance or boarding.
+- **Late arrivals** records the scheduled deadline at trip start and campus arrival when the driver or GPS marks the final stop. A delay of at least one full minute enters review. Verify the arrival and boarding records before approval. Only confirmed boardings receive a same-day record. A pickup request alone does not qualify.
+- **Monthly report** includes recorded arrivals, request demand by route and direction, confirmed boardings by bus and incident resolution counts. Use Download CSV for spreadsheets. Current capacity is provided for reference.
+- Three distinct overcrowding reporters on one trip flag the related cases as urgent. The rider-facing incident timeline excludes private staff notes. Dispatch can include an estimated arrival. Only confirmed transfers appear as completed handovers.

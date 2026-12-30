@@ -13,7 +13,7 @@ The web server and Vercel API can use the same Supabase PostgreSQL database. Wit
 
 Use the separate `sjce-ride-integeration` Vercel project for previews from the `integeration` branch. Set `RIDE_INTEGERATION_DB_URL` as a sensitive preview variable only. The preview expects a provisioned private `sjce_ride` schema, transport network and accounts. Its runtime role needs table data access and sequence usage, with no schema creation rights. The preview never runs schema initialization. Practice sign-in is disabled when this preview database is configured.
 
-The preview uses a one-time copy of the shared test data. It does not synchronize later edits to public tables. Sessions and verification codes start empty. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep production credentials and data separate from the preview.
+The preview has its own test accounts and transport network. To upgrade the original 16-table preview, run [the Bus 2.0 upgrade](scripts/upgrade_bus2_preview.sql) once in a transaction as the schema owner before deploying. It adds eight tables with row security and grants the existing preview role access. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep production credentials and data separate from the preview.
 
 ## Fresh installation
 
@@ -36,11 +36,11 @@ The [migration tool](scripts/migrate_sqlite_to_postgres.py) expects a SQLite fil
    python scripts/migrate_sqlite_to_postgres.py --sqlite data/college.sqlite3
    ```
 
-4. Verify the counts and test a sign-in, a pickup, the fleet map and the Security Center before switching production traffic. The tool reads a consistent backup and checks foreign keys, row counts and generated IDs. It handles all 16 tables, including activation records, routes, lockouts and audit events. Older source tables can omit newly added columns. A nonempty target is refused by default. The optional `--allow-existing` skips conflicting rows and permits different counts. Use it only after reviewing conflicts.
+4. Verify the counts and test a sign-in, a pickup, the fleet map and the Security Center before switching production traffic. The tool reads a consistent backup and checks foreign keys, row counts and generated IDs. It handles all 24 tables, including activation records, routes, lockouts and audit events. Older source tables can omit newly added columns. A nonempty target is refused by default. The optional `--allow-existing` skips conflicting rows and permits different counts. Use it only after reviewing conflicts.
 
 ## Vercel and rollback
 
-Configure the database URL in the intended Vercel environment and redeploy after verification. [Vercel previews](shared/README.md#vercel-previews) use isolated Blob storage. Production college requests use PostgreSQL when configured. The optional `RIDE_TRIAL` accounts still require a separate private Blob store token. Hosted `/api/health` identifies the configured backend. Confirm connectivity with an authenticated request.
+Configure the database URL in the intended Vercel environment and redeploy after verification. [Vercel previews](shared/README.md#vercel-previews) without a dedicated database use isolated Blob storage. Production college requests use PostgreSQL when configured. The optional `RIDE_TRIAL` accounts still require a separate private Blob store token. Hosted `/api/health` identifies the configured backend. Confirm connectivity with an authenticated request.
 
 Keep the source backup. To switch back, stop writes, reconcile any new PostgreSQL records, remove both database URL settings and restart or redeploy. Switching storage does not synchronize records. The commands `manage.py backup` and `verify-backup` are for SQLite files. Use PostgreSQL backup tools for PostgreSQL deployments.
 

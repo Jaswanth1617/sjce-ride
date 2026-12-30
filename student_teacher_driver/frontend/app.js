@@ -84,16 +84,20 @@ async function guard(fn) {
 async function api(action, data = {}) {
   let res;
   try {
-    res = await fetch("/api/" + action, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + (store.token || ""),
-      },
-      body: JSON.stringify({ direction: dir, ...data }),
-      signal: AbortSignal.timeout(15000),
-    });
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + (store.token || ""),
+    };
+    const payload = { direction: dir, ...data };
+    res = window.rideNative
+      ? await window.rideNative.post(action, headers, payload)
+      : await fetch("/api/" + action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers,
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(15000),
+        });
   } catch {
     throw Error("Server unavailable. Check the connection and try again.");
   }
@@ -120,7 +124,12 @@ async function api(action, data = {}) {
 }
 function stopGpsWatch() {
   if (typeof gpsWatch !== "undefined" && gpsWatch !== null) {
-    navigator.geolocation?.clearWatch(gpsWatch);
+    if (window.rideNative) {
+      const handle = gpsWatch;
+      Promise.resolve(handle)
+        .then((id) => window.rideNative.stop(id))
+        .catch(() => toast("Check GPS permissions."));
+    } else navigator.geolocation?.clearWatch(gpsWatch);
     gpsWatch = null;
   }
 }
@@ -163,7 +172,7 @@ async function login() {
   };
   const footer = $("footer");
   footer.style.flexWrap = "wrap";
-  footer.innerHTML = `<a class="pill" href="/admin">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.innerHTML = `<a class="pill" href="${window.rideNative?.office || "/admin"}">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -415,8 +424,7 @@ const STOP_LOCAL = {
     "SJCE Campus": "एस.जे.सी.ई परिसर",
   },
 };
-const localStop = (stop, lang = appLang()) =>
-  STOP_LOCAL[lang]?.[stop] || stop;
+const localStop = (stop, lang = appLang()) => STOP_LOCAL[lang]?.[stop] || stop;
 const waitText = (n, atStop, lang = appLang()) => {
   if (lang === "ta")
     return atStop
@@ -622,10 +630,10 @@ function report() {
         "Road blocked",
         "Overcrowding",
       ]
-    : ["Stop change", "Pickup issue", "Safety", "Overcrowding", "Other"];
+    : ["Pickup issue", "Safety", "Overcrowding", "Other"];
   modal(
     driver ? "Emergency & delay" : "Contact transport",
-    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
+    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue"></textarea>
  <p class="small">${practice ? "Test report only. The transport office will not receive it." : "Sent to the transport office."} ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
   );
   if (driver)
@@ -708,7 +716,7 @@ function draw(host, stops, padding = [35, 54]) {
     });
   }
   const pts = stops.map((s) => D.points[s]);
-  const key = JSON.stringify([stops, pts]);
+  const key = JSON.stringify([stops, pts, U.stop]);
   if (routeKey !== key) {
     routeKey = key;
     routeLayer.clearLayers();
@@ -761,7 +769,10 @@ function draw(host, stops, padding = [35, 54]) {
       ? [T.lat, T.lon]
       : roadStops[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
     if (T.fresh && (!marker || !map.getBounds().contains(pos)))
-      map.fitBounds(L.latLngBounds([bounds.getSouthWest(), bounds.getNorthEast(), pos]), { padding, animate: false });
+      map.fitBounds(
+        L.latLngBounds([bounds.getSouthWest(), bounds.getNorthEast(), pos]),
+        { padding, animate: false },
+      );
     if (!marker)
       marker = L.marker(pos, {
         icon: L.divIcon({
@@ -782,11 +793,7 @@ function center() {
   else map.fitBounds(bounds, { padding: [36, 55] });
 }
 function nav() {
-  all("nav a").forEach(
-    (el, i) =>
-      (el.href = url(["home", "home#route-timeline", "alarm", "profile"][i])),
-  );
-  if ($("nav")) $("nav").setAttribute("aria-label", "Navigation");
+  rideNav();
   if (["home", "hold"].includes(page)) {
     const hdr = $("header");
     bell($("button", hdr));
@@ -812,11 +819,14 @@ function rider() {
     n = T ? j - T.idx : null,
     bus = T ? "Bus " + T.bus : "Route " + U.route,
     eta = T?.eta[j];
+  const pickupIndex = path.indexOf(D.boarding);
+  const remaining = T ? pickupIndex - T.idx : null;
   const closed =
-    T &&
-    (n < 0 ||
-      ["ended", "complete"].includes(T.phase) ||
-      (!n && T.phase === "waiting"));
+    D.service.closed ||
+    (T &&
+      (remaining < 0 ||
+        ["ended", "complete"].includes(T.phase) ||
+        (!remaining && T.phase === "waiting")));
   const status = D.hold?.status,
     held = status === "waiting",
     disabled = closed || T?.capacity === "Full";
@@ -848,7 +858,7 @@ function rider() {
       : T?.phase === "ended"
         ? "Ended " + fmt(T.ended)
         : "Slot " + D.slots[dir];
-  const pickup = (status) => update("pickup", { status, stop: U.stop });
+  const pickup = (status) => update("pickup", { status, stop: D.boarding });
   const pref = D.prefs,
     save = () => update("prefs", { prefs: pref });
   if (page === "home") {
@@ -889,38 +899,59 @@ function rider() {
     const [summary, assigned, , timeline] = all("main>section");
     const info = summary.children[0],
       low = summary.children[1];
+    $("img", info).alt = bus;
     put($("h1", info), bus);
     put(
       $("h1+span", info),
       dir === "college" ? "Morning Route" : "Evening Route",
     );
     const right = info.lastElementChild.children;
-    put(right[0], T ? "Estimated arrival" : "Scheduled start");
-    put(right[1], T ? result : D.slots[dir]);
-    put(right[2], away);
+    put(
+      right[0],
+      T
+        ? T.fresh
+          ? "Estimated arrival"
+          : "Route estimate"
+        : "Scheduled start",
+    );
+    put(right[1], D.service.closed ? "—" : T ? result : D.slots[dir]);
+    put(right[2], D.service.closed ? "No service" : away);
     put(low.children[0].lastElementChild, U.stop);
-    put(low.children[1].lastElementChild, T ? time : D.slots[dir]);
+    put(
+      low.children[1].lastElementChild,
+      D.service.closed ? "—" : T ? time : D.slots[dir],
+    );
     put(
       low.lastElementChild.lastElementChild,
-      T && ["complete", "ended"].includes(T.phase)
-        ? "Finished"
-        : T?.capacity === "Not reported"
-          ? "In service"
-          : T?.capacity || "Scheduled",
+      D.service.closed
+        ? "Closed"
+        : T && ["complete", "ended"].includes(T.phase)
+          ? "Finished"
+          : T?.capacity === "Not reported"
+            ? "In service"
+            : T?.capacity || "Scheduled",
     );
     put($("h2", assigned), U.stop);
     put(
       $("h2+span", assigned),
-      "Route " + U.route + " • " + (dir === "college" ? "Pickup" : "Drop-off"),
+      "Route " +
+        U.route +
+        " • " +
+        (dir === "college" ? "Pickup" : "Drop-off") +
+        (D.temporaryStop ? " · Until " + prettyDay(D.temporaryStop.until) : ""),
     );
-    bind($("button", assigned), report);
+    bind($("button", assigned), requestStop);
     put(
       $("#hold-label"),
       disabled && !held
         ? status === "boarded"
           ? "Boarded"
           : closed
-            ? away
+            ? D.service.closed
+              ? "No service today"
+              : dir === "home"
+                ? "Boarding closed"
+                : away
             : "Bus full"
         : label,
     );
@@ -934,7 +965,9 @@ function rider() {
           ? closed
             ? "Pickup closed"
             : "Bus full"
-          : "Confirm attendance at your assigned stop.",
+          : dir === "home"
+            ? "Confirm boarding on campus for your journey home."
+            : "Confirm attendance at your assigned stop.",
     );
     timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} journey</h2><div>${path
       .map((s, i) => {
@@ -943,6 +976,7 @@ function rider() {
         return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? "Your stop" : i === path.length - 1 ? "Destination" : "Scheduled"}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
       })
       .join("")}</div>`;
+    homeTools(held);
     if (!ready && location.hash)
       setTimeout(() => timeline.scrollIntoView(), 100);
   } else if (page === "hold") {
@@ -950,18 +984,18 @@ function rider() {
       main = $("#pickup-default-card");
     main.hidden = held;
     card.hidden = !held;
-    $("#proximity-banner").hidden = !T || n !== 2;
+    $("#proximity-banner").hidden = dir === "home" || !T || n !== 2;
     put(
       $("#proximity-banner div span:last-child"),
       bus + " is two stops away.",
     );
     put(
       $("p", main),
-      U.stop +
+      D.boarding +
         " • " +
         (status === "skipped" ? "Not travelling" : "Are you travelling today?"),
     );
-    const here = !!(held && T && n === 0 && T.phase === "waiting");
+    const here = !!(held && T && remaining === 0 && T.phase === "waiting");
     put($("h2", card), here ? "Your bus is here" : "Pickup requested");
     if (!$("#boarded"))
       card.insertAdjacentHTML(
@@ -979,8 +1013,18 @@ function rider() {
         ? "Added to your driver’s stop list."
         : "Saved for the driver who starts this trip.",
     );
-    card.children[1].innerHTML = `<b>${esc(U.stop)} • ${bus}</b><div class="small">Request order #${D.hold?.position} · A seat is not guaranteed.</div>`;
+    card.children[1].innerHTML = `<b>${esc(D.boarding)} • ${esc(bus)}</b><div class="small">Request order #${D.hold?.position} · A seat is not guaranteed.</div>`;
     bind($("button", card), () => pickup("cancelled"));
+    if (!$("#hold-ready"))
+      card.insertAdjacentHTML(
+        "beforeend",
+        '<button class="action" id="hold-ready"></button>',
+      );
+    const check = $("#hold-ready");
+    check.hidden = here;
+    check.disabled = !!D.checkin;
+    put(check, D.checkin ? "Checked in" : "I’m at the boarding point");
+    bind(check, checkIn);
     const b = $("#hold-place-btn");
     b.disabled = !!disabled;
     put(
@@ -989,7 +1033,9 @@ function rider() {
         ? closed
           ? "Pickup closed"
           : "Bus is full"
-        : "Press and hold to confirm your pickup.",
+        : dir === "home"
+          ? "Press and hold to board at campus."
+          : "Press and hold to confirm your pickup.",
     );
     $("#not-travelling-btn").disabled = !!closed;
     bind($("#not-travelling-btn"), async () => {
@@ -1034,7 +1080,7 @@ function rider() {
       $('section[aria-label^="Stay"] p'),
       "Choose a stop or time reminder for your trip.",
     );
-    $("main a").href = url("alarm#settings");
+    bind($("main a"), reminderSettings);
   } else if (page === "alarm") {
     put($("h1+span"), bus);
     put($("#view-alarm section div span:last-child"), away);
@@ -1110,7 +1156,7 @@ function rider() {
     );
     bind(all("button", rules).at(-1), chime);
   } else if (page === "profile") {
-    const [hero, stats, details, links] = all("main section");
+    const [hero, stats, details] = all("main section");
     put($("h2", hero), U.name);
     put($("p", hero), U.role === "teacher" ? "Faculty member" : "Student");
     $("img", hero).src = "/assets/898418.png";
@@ -1122,6 +1168,12 @@ function rider() {
       ["ID", U.id],
       ["Assigned route", U.route],
       ["Stop", U.stop],
+      ...(D.temporaryStop
+        ? [
+            ["Temporary through", prettyDay(D.temporaryStop.until)],
+            ["Regular stop", D.temporaryStop.regular],
+          ]
+        : []),
       ["College", "SJCE"],
       ...(D.office ? [["Office", D.office]] : []),
     ]
@@ -1130,22 +1182,27 @@ function rider() {
           `<div class="row small"><span>${k}</span><b>${esc(v)}</b></div>`,
       )
       .join("")}`;
-    $("a", links).href = url("support");
-    put(
-      $("a span+span", links) || all("a span", links)[2],
-      "FAQs, reports & stop changes",
+    bind($("#profile-signout"), signout);
+    const badge = $("#profile-status");
+    badge.classList.toggle("pass-inactive", !D.pass.eligible);
+    put(badge, D.pass.status + " Pass");
+    stats.insertAdjacentHTML(
+      "beforeend",
+      '<div class="ride-pair"><button class="pill" id="profile-pass">Bus pass</button><button class="pill" id="profile-tools">Reminders</button></div>',
     );
-    bind(all("a", links)[1], signout);
+    bind($("#profile-pass"), showPass);
+    bind($("#profile-tools"), reminderSettings);
   } else if (page === "support") {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";
     $("main").innerHTML =
-      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2>${button("Report an issue or request a stop change", "action dark")}</div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
-   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
-   <details class="panel"><summary>How do reminders work?</summary><p class="small">Select thresholds in Reminders, test the sound and keep this tab open.</p></details>
+      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">Request a stop change</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
+   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Choose a stop and dates. After approval, your pickup and return stop change for those dates only. Your regular stop returns automatically.</p></details>
+   <details class="panel"><summary>How do reminders work?</summary><p class="small">Open Reminders on Home. Choose when to hear alerts and test the sound. Keep the tab open unless background notifications are enabled.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
-   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
-    bind($("main button"), report);
+   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(stopProgress(r))}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
+    bind($("#request-stop"), requestStop);
+    bind($("#report-issue"), report);
   }
 }
 
@@ -1170,7 +1227,7 @@ function selectPath() {
   return dir === "home" ? path.reverse() : path;
 }
 async function startTrip() {
-  store.sharing = "on";
+  store.sharing = window.rideNative ? "off" : "on";
   try {
     return await update("start", { bus: busNo, routes: selected });
   } catch (err) {
@@ -1181,6 +1238,10 @@ async function startTrip() {
 function drivers() {
   const lang = appLang(),
     tr = (en, tamil, hindi) => trLang(en, tamil, hindi, lang);
+  if (page === "live" && (!T || T.phase === "complete")) {
+    stopGpsWatch();
+    store.sharing = "off";
+  }
   if (T && page !== (T.phase === "complete" ? "end" : "live"))
     return location.replace(url(T.phase === "complete" ? "end" : "live"));
   if (!T && ["end", "live"].includes(page))
@@ -1188,9 +1249,18 @@ function drivers() {
   if (!D.buses[busNo]) busNo = Object.keys(D.buses)[0];
   const keys = Object.keys(D.routes).sort();
   if (!selected.length || !selected.every((x) => keys.includes(x)))
-    selected = [keys.find((k) => !D.taken.includes(k)) || keys[0]];
+    selected = [
+      D.plans?.find(
+        (p) =>
+          p.bus === busNo &&
+          keys.includes(p.route) &&
+          !D.taken.includes(p.route),
+      )?.route ||
+        keys.find((k) => !D.taken.includes(k)) ||
+        keys[0],
+    ];
   const stops = selectPath(),
-    busy = selected.some((x) => D.taken.includes(x));
+    busy = D.service.closed || selected.some((x) => D.taken.includes(x));
   const requested = D.requests.filter((r) => selected.includes(r.route));
   if (page === "driver") {
     put($("#greeting-text"), tr("Hello, ", "வணக்கம், ", "नमस्ते, ") + U.name);
@@ -1213,6 +1283,8 @@ function drivers() {
         Object.keys(D.buses).map((k) => "Bus " + k + " • " + D.buses[k]),
         (_, i) => {
           store.bus = busNo = Object.keys(D.buses)[i];
+          selected = [];
+          store.routes = "[]";
           render();
         },
       ),
@@ -1240,7 +1312,10 @@ function drivers() {
       $("h2", preview),
       "Route " + selected.join(" + ") + " • " + stops[0] + " → " + stops.at(-1),
     );
-    put(preview.firstElementChild.lastElementChild, D.slots[dir]);
+    put(
+      preview.firstElementChild.lastElementChild,
+      D.service.closed ? "No service" : D.slots[dir],
+    );
     const previewMap = preview.children[1];
     if (!ready) {
       previewMap.innerHTML = "";
@@ -1256,14 +1331,34 @@ function drivers() {
     draw(previewMap, stops, [24, 22]);
     put(
       $("#pending"),
-      busy
-        ? "Slot already covered. Choose another route."
-        : stops.length +
+      D.service.closed
+        ? D.service.label + " · No service today"
+        : busy
+          ? "Slot already covered. Choose another route."
+          : stops.length +
             " stops · " +
             (requested
               .map((r) => r.stop + ": " + r.total + " requested")
               .join(" • ") || "No pickup requests yet"),
     );
+    if (!$("#driver-plan"))
+      $("#pending").insertAdjacentHTML(
+        "beforebegin",
+        '<button class="ride-note" id="driver-plan"></button>',
+      );
+    const plan = D.plans?.find((p) => p.bus === busNo);
+    put(
+      $("#driver-plan"),
+      [
+        D.service.label,
+        plan?.bay,
+        plan?.capacity && plan.capacity + " capacity",
+        "Calendar",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    bind($("#driver-plan"), serviceCalendar);
     const [start, choose] = all("a", root).filter(
       (a) => !a.closest(".leaflet-container"),
     );
@@ -1272,11 +1367,7 @@ function drivers() {
     bind(start, startTrip);
     put(
       choose.lastElementChild,
-      tr(
-        "SELECT OR CHANGE ROUTE",
-        "வழியைத் தேர்ந்தெடுக்கவும்",
-        "रूट चुनें या बदलें",
-      ),
+      tr("SELECT OR CHANGE ROUTE", "வழியைத் தேர்ந்தெடுக்கவும்", "रूट चुनें या बदलें"),
     );
     choose.href = url("routes");
     const [voice, emergency] = all("footer button");
@@ -1386,10 +1477,7 @@ function drivers() {
       if (confirmed) {
         store.routes = "[]";
         store.sharing = "off";
-        if (gpsWatch !== null) {
-          navigator.geolocation.clearWatch(gpsWatch);
-          gpsWatch = null;
-        }
+        stopGpsWatch();
         await update("end", { empty: confirmed });
       }
     });
@@ -1397,34 +1485,59 @@ function drivers() {
 }
 function gps() {
   if (gpsWatch !== null) {
-    navigator.geolocation.clearWatch(gpsWatch);
-    gpsWatch = null;
+    stopGpsWatch();
     store.sharing = "off";
     return render();
   }
-  if (!navigator.geolocation)
+  if (!window.rideNative && !navigator.geolocation)
     return toast("Use a secure connection to share your location.");
-  if (practice && !confirm("Share your live location with the other test accounts?")) return;
+  if (
+    window.rideNative &&
+    !confirm(
+      "Share GPS during this trip, including while the app is in the background? Stop GPS at any time on this screen.",
+    )
+  )
+    return;
+  if (
+    practice &&
+    !confirm("Share your live location with the other test accounts?")
+  )
+    return;
   store.sharing = "on";
-  gpsWatch = navigator.geolocation.watchPosition(
-    (pos) => {
-      if (!T || locked || Date.now() - lastGPS < 3000) return;
-      lastGPS = Date.now();
-      guard(() =>
-        update("gps", {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          timestamp: pos.timestamp / 1000,
-        }),
-      );
-    },
-    (err) => {
-      toast("Location unavailable. Use stop controls while parked.");
-      if (err.code === 1 && gpsWatch !== null) gps();
-    },
-    { enableHighAccuracy: true, maximumAge: 4000, timeout: 25000 },
-  );
+  const receive = (pos) => {
+    if (!T || locked || Date.now() - lastGPS < 3000) return;
+    lastGPS = Date.now();
+    guard(() =>
+      update("gps", {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        timestamp: pos.timestamp / 1000,
+      }),
+    );
+  };
+  const failed = (err) => {
+    toast("Location unavailable. Use stop controls while parked.");
+    if (err.code === 1 && gpsWatch !== null) gps();
+  };
+  if (window.rideNative) {
+    const watcher = window.rideNative.start(receive, failed);
+    gpsWatch = watcher;
+    watcher.catch((e) => {
+      if (gpsWatch === watcher) {
+        gpsWatch = null;
+        store.sharing = "off";
+        toast(e.message);
+        render();
+      }
+    });
+  } else
+    gpsWatch = navigator.geolocation.watchPosition(receive, failed, {
+      enableHighAccuracy: true,
+      maximumAge: 4000,
+      timeout: 25000,
+    });
+
   render();
 }
 function tick() {
@@ -1458,7 +1571,11 @@ function live(tr) {
     );
     $("main").insertAdjacentHTML(
       "beforeend",
-      '<p class="small">Use controls only when parked. GPS sharing needs an open tab. The line connects stops and is not driving guidance.</p>',
+      '<p class="small">Use controls only when parked. ' +
+        (window.rideNative
+          ? "Choose Share GPS to enable background tracking."
+          : "GPS sharing needs an open tab.") +
+        " The line connects stops and is not driving guidance.</p>",
     );
   }
   draw(host, T.path, [42, 102]);
@@ -1481,21 +1598,21 @@ function live(tr) {
       (total ? ". " + waitText(total, arrived, "en") : "."),
     arrived
       ? localStop(s, "ta") +
-        " நிறுத்தத்தை அடைந்துவிட்டோம்." +
-        (total ? " " + waitText(total, true, "ta") : "")
+          " நிறுத்தத்தை அடைந்துவிட்டோம்." +
+          (total ? " " + waitText(total, true, "ta") : "")
       : "அடுத்த நிறுத்தம், " +
-        localStop(s, "ta") +
-        "." +
-        (total ? " " + waitText(total, false, "ta") : ""),
+          localStop(s, "ta") +
+          "." +
+          (total ? " " + waitText(total, false, "ta") : ""),
     arrived
       ? "हम " +
-        localStop(s, "hi") +
-        " स्टॉप पर पहुंच गए हैं।" +
-        (total ? " " + waitText(total, true, "hi") : "")
+          localStop(s, "hi") +
+          " स्टॉप पर पहुंच गए हैं।" +
+          (total ? " " + waitText(total, true, "hi") : "")
       : "अगला स्टॉप, " +
-        localStop(s, "hi") +
-        "।" +
-        (total ? " " + waitText(total, false, "hi") : ""),
+          localStop(s, "hi") +
+          "।" +
+          (total ? " " + waitText(total, false, "hi") : ""),
   );
   const boardedStop = boardingAnnouncement;
   if (boardedStop && boardedStop !== s) boardingAnnouncement = null;
@@ -1527,9 +1644,7 @@ function live(tr) {
   const arrive = $("a", banner);
   put(
     arrive,
-    arrived
-      ? tr("Depart", "புறப்படு", "प्रस्थान")
-      : tr("Arrive", "வருகை", "पहुंचे"),
+    arrived ? tr("Depart", "புறப்படு", "प्रस्थान") : tr("Arrive", "வருகை", "पहुंचे"),
   );
   arrive.classList.toggle("disabled", !!T.deadline);
   arrive.style.padding = "12px";
@@ -1537,11 +1652,14 @@ function live(tr) {
   card.hidden = arrived || !total;
   wait.hidden = !arrived || !T.deadline;
   if (!card.hidden) {
-    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்", "रुकें")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} students · ${count.teacher} teachers</p>`;
+    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்", "रुकें")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} student${count.student === 1 ? "" : "s"} · ${count.teacher} teacher${count.teacher === 1 ? "" : "s"} · ${D.readyCounts?.[s] || 0} checked in</p>`;
   }
   if (!wait.hidden) {
     put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ", "रुकें ") + s);
-    put(all("span", wait)[1], total + " pickup requests");
+    put(
+      all("span", wait)[1],
+      total + " requested · " + (D.readyCounts?.[s] || 0) + " checked in",
+    );
     const [board, cont] = all("button", wait);
     put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்", "सभी चढ़ गए"));
     put(cont, tr("Stop list", "நிறுத்தங்கள்", "स्टॉप सूची"));
@@ -1558,6 +1676,13 @@ function live(tr) {
     });
     tick();
   }
+  if (!$("#driver-incident"))
+    $("main").insertAdjacentHTML(
+      "afterbegin",
+      '<div class="stack" id="driver-incident"></div>',
+    );
+  $("#driver-incident").innerHTML = incidentPanel();
+  $("#driver-incident").hidden = !D.incidents?.length;
   const box = $("main section"),
     x = box.children;
   put(x[0].lastElementChild, T.path.length - i + " stops left");
@@ -1681,10 +1806,20 @@ function driverNavigation() {
     });
     show();
   }
+  if (D.pushKey && !$("#driver-push") && !window.rideNative) {
+    $("#driver-language").insertAdjacentHTML(
+      "beforebegin",
+      '<div id="driver-push"></div>',
+    );
+    pushControl($("#driver-push"));
+  }
   const tabs = all("#driver-tabs b");
   put(tabs[0], label("Ride", "பயணம்", "यात्रा"));
   put(tabs[1], label("Profile", "சுயவிவரம்", "प्रोफ़ाइल"));
-  put($("#driver-account h1"), label("My profile", "என் சுயவிவரம்", "मेरा प्रोफ़ाइल"));
+  put(
+    $("#driver-account h1"),
+    label("My profile", "என் சுயவிவரம்", "मेरा प्रोफ़ाइल"),
+  );
   bell($(".account-top button"));
   const portrait = $(".portrait");
   if (!portrait.childNodes.length) {
@@ -1777,6 +1912,9 @@ async function boot() {
       }
     }, 3000);
     document.addEventListener("pointerdown", unlock, { once: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) guard(() => update());
+    });
   }
   document.body.classList.remove("loading");
 }

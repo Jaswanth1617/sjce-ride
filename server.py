@@ -6,7 +6,7 @@ from contextlib import closing
 from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
-from shared import db, security
+from shared import db, security, push
 from student_teacher_driver import ride
 from student_teacher_driver.ride import (
     ROOT,
@@ -378,7 +378,8 @@ def app(env, start):
             data = json.dumps(local_health()).encode()
         elif path.startswith("/api/"):
             payload = read_json(env)
-            data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
+            with push.after_save():
+                data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
         else:
             require(env["REQUEST_METHOD"] in ("GET", "HEAD"), "Method not allowed.", 405)
             f = static_file(path)

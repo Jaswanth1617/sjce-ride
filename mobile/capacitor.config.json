@@ -1,0 +1,6 @@
+{
+  "appId": "in.sjce.ride.driver",
+  "appName": "SJCE Ride",
+  "webDir": "www",
+  "android": {"useLegacyBridge": true, "allowMixedContent": false}
+}

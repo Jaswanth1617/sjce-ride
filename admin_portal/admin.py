@@ -2,7 +2,7 @@
 
 import base64, hmac, re
 from shared import security
-from student_teacher_driver import ride
+from student_teacher_driver import ride, stop_changes
 from student_teacher_driver.ride import one, require, note, by_id
 
 ACCESS = {
@@ -56,9 +56,10 @@ def verify(c, user, p):
 CASES = """SELECT r.*,u.name,u.role,u.route,u.stop,COALESCE(s.bus,t.bus) bus,
  COALESCE(s.status,'New') status,COALESCE(s.revision,0) revision,
  COALESCE(s.urgent,0) urgent,s.minutes,s.replacement,s.backup,
- s.verified_by,s.verified_at,
+ s.verified_by,s.verified_at,x.base_route,x.base_stop,x.new_route,x.new_stop,x.start_day,x.end_day,x.decision,
  CASE WHEN u.role!='driver' THEN 'queries' WHEN r.kind='Delay' THEN 'delays' ELSE 'emergency' END AS area
  FROM reports r JOIN users u ON r.uid=u.id
+ LEFT JOIN stop_changes x ON x.report=r.id
  LEFT JOIN trips t ON t.id=r.trip LEFT JOIN case_state s ON s.report=r.id"""
 
 
@@ -166,6 +167,10 @@ def state(c, u, scope):
                 stamp - 30 * 86400,
             ),
         )
+    if scope in ("Super Administrator", "Transport Manager"):
+        from student_teacher_driver import campus
+
+        campus.office_view(c, data)
     return data
 
 
@@ -274,7 +279,8 @@ def change(c, u, p, access):
         409,
     )
     c.execute(
-        "INSERT INTO case_state(report,bus) VALUES(?,?) ON CONFLICT DO NOTHING", (rid, r["bus"])
+        "INSERT INTO case_state(report,bus) VALUES(?,?) ON CONFLICT DO NOTHING",
+        (rid, r["bus"]),
     )
     t = by_id(c, r["trip"])
     op = p["op"]
@@ -301,20 +307,34 @@ def change(c, u, p, access):
     elif op == "Acknowledge" and current == "New":
         status = "In progress" if r["area"] == "queries" else "Acknowledged"
     elif op == "Verify" and r["area"] == "emergency" and not r["verified_at"]:
-        text = message(p) if p.get("text", "").strip() else "Emergency details verified."
+        text = (
+            message(p) if p.get("text", "").strip() else "Emergency details verified."
+        )
         c.execute(
             "UPDATE case_state SET verified_by=?,verified_at=?,urgent=1 WHERE report=?",
             (u["id"], ride.now(), rid),
         )
         if current == "New":
             status = "Acknowledged"
-        security.audit(c, "emergency_verified", actor=u["id"], target=f"report:{rid}", severity="info")
+        security.audit(
+            c,
+            "emergency_verified",
+            actor=u["id"],
+            target=f"report:{rid}",
+            severity="info",
+        )
     elif (
         op == "Dispatch"
         and r["area"] == "emergency"
         and current in ("Acknowledged", "Assistance")
     ):
+        minutes = p.get("minutes") or None
+        require(
+            minutes is None or (type(minutes) == int and 1 <= minutes <= 720),
+            "Check the replacement ETA.",
+        )
         text = dispatch(c, r, t, p)
+        c.execute("UPDATE case_state SET minutes=? WHERE report=?", (minutes, rid))
         status = "Dispatched"
     elif op == "Assistance" and r["area"] == "emergency" and current == "Acknowledged":
         status = "Assistance"
@@ -348,41 +368,55 @@ def change(c, u, p, access):
             "Only super administrators can change assignments.",
             403,
         )
-        route, stop = p["route"], p["stop"]
-        require(
-            route in ROUTES
-            and stop in ROUTES[route][:-1]
-            and p.get("confirmed") is True,
-            "Check the new stop and confirm approval.",
-        )
-        require(
-            (route, stop) != (r["route"], r["stop"]),
-            "Choose a different pickup assignment.",
-        )
-        require(
-            (r["route"], r["stop"]) == (p["fromRoute"], p["fromStop"]),
-            "The current assignment has changed. Refresh.",
-            409,
-        )
-        require(
-            not one(
-                c,
-                """SELECT id FROM holds WHERE uid=? AND day=? AND status='waiting'
-            UNION ALL SELECT t.id FROM trips t JOIN claims a ON a.trip=t.id
-            WHERE t.ended IS NULL AND a.route IN (?,?) LIMIT 1""",
-                r["uid"],
-                ride.DAY(ride.now()),
-                r["route"],
-                route,
-            ),
-            "Wait until both routes are idle and any pending pickup has cleared.",
-            409,
-        )
-        c.execute("UPDATE users SET route=?,stop=? WHERE id=?", (route, stop, r["uid"]))
-        text = f"Pickup changed from Route {r['route']} · {r['stop']} to Route {route} · {stop}."
+        if r["decision"]:
+            text = stop_changes.approve(c, r, p, ROUTES)
+        else:
+            # Older tickets had no date range and used permanent reassignment.
+            route, stop = p["route"], p["stop"]
+            require(
+                route in ROUTES
+                and stop in ROUTES[route][:-1]
+                and p.get("confirmed") is True,
+                "Check the new stop and confirm approval.",
+            )
+            require(
+                (route, stop) != (r["route"], r["stop"]),
+                "Choose a different pickup assignment.",
+            )
+            require(
+                (r["route"], r["stop"]) == (p["fromRoute"], p["fromStop"]),
+                "The current assignment has changed. Refresh.",
+                409,
+            )
+            ride.db.lock_update(c, "assignment:" + r["uid"])
+            require(
+                not one(
+                    c,
+                    "SELECT report FROM stop_changes WHERE uid=? AND end_day>=? AND decision!='Declined'",
+                    r["uid"],
+                    ride.DAY(ride.now()),
+                ),
+                "A temporary assignment is pending or active.",
+                409,
+            )
+            stop_changes.require_idle(c, r["uid"], r["route"], route)
+            c.execute(
+                "UPDATE users SET route=?,stop=? WHERE id=?", (route, stop, r["uid"])
+            )
+            text = f"Pickup changed from Route {r['route']} · {r['stop']} to Route {route} · {stop}."
         status = "Resolved"
     elif op == "Resolve":
         text = message(p)
+        if r["decision"]:
+            require(
+                "accounts" in access,
+                "Only super administrators can decline stop changes.",
+                403,
+            )
+            c.execute(
+                "UPDATE stop_changes SET decision='Declined' WHERE report=?", (rid,)
+            )
+            text = "Stop change declined · " + text
         if r["area"] == "emergency":
             require(
                 p.get("confirmed") is True,
@@ -409,6 +443,14 @@ def change(c, u, p, access):
         "UPDATE case_state SET status=?,revision=revision+1 WHERE report=?",
         (status, rid),
     )
+    if (
+        t
+        and not t["ended"]
+        and r["area"] == "emergency"
+        and status != current
+        and status != "Transferred"
+    ):
+        broadcast(c, t, f"Bus {t['bus']} · {r['kind']} · {status}")
     log(c, u, op, text, rid)
 
 
@@ -420,6 +462,27 @@ def operate(c, u, action, p):
         403,
     )
     access = ACCESS[a["scope"]]
+    from student_teacher_driver import campus
+
+    if action in (
+        "admin-calendar",
+        "admin-plan",
+        "admin-pass",
+        "admin-late",
+        "admin-analytics",
+        "admin-pass-status",
+    ):
+        require(
+            a["scope"] in ("Super Administrator", "Transport Manager"),
+            "Transport manager required.",
+            403,
+        )
+        if action == "admin-analytics":
+            return campus.analytics(c, p.get("month"))
+        if action in ("admin-pass", "admin-pass-status"):
+            require("accounts" in access, "Super administrator required.", 403)
+        campus.manage(c, u, action, p)
+        return state(c, u, a["scope"])
     if (
         action
         in ("admin-route", "admin-bus", "admin-enrol", "admin-disable", "admin-reissue")
@@ -463,7 +526,9 @@ def operate(c, u, action, p):
         key = security.clean_text(p.get("key"), 3, 120, allow_newlines=False)
         require(key is not None, "Invalid lockout key.")
         c.execute("DELETE FROM auth_attempts WHERE key=?", (key,))
-        security.audit(c, "account_unlocked", actor=u["id"], target=key, severity="warn")
+        security.audit(
+            c, "account_unlocked", actor=u["id"], target=key, severity="warn"
+        )
         log(c, u, "Unlock account", key)
     elif action == "admin-security":
         if "accounts" not in access:

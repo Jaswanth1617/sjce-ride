@@ -34,6 +34,9 @@ REDACT_KEYS = frozenset(
         "blob_read_write_token",
         "ride_encryption_key",
         "ride_trial",
+        "ride_vapid_private",
+        "subscription",
+        "photo",
         "ride_preview_trial",
         "ride_preview_setup_key",
         "ride_setup_key",
@@ -402,6 +405,7 @@ def cleanup_stale_data(c, now_ts):
     gps_days = int(os.getenv("RIDE_GPS_RETENTION_DAYS", "7"))
     audit_days = int(os.getenv("RIDE_AUDIT_RETENTION_DAYS", "90"))
     c.execute("DELETE FROM sessions WHERE expires<=?", (now_ts,))
+    c.execute("DELETE FROM push_devices WHERE session_hash NOT IN (SELECT token FROM sessions)")
     c.execute("DELETE FROM codes WHERE expires<=?", (now_ts,))
     c.execute("DELETE FROM activations WHERE expires<=?", (now_ts,))
     c.execute("DELETE FROM auth_attempts WHERE updated<=? AND locked_until<=?", (now_ts - 86400, now_ts))

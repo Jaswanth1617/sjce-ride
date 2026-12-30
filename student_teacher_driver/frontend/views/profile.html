@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Profile</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/profile.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="profile" class="bg-surface text-on-surface font-body antialiased loading">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Profile</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/profile.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/campus.js"></script><script defer src="/app.js"></script></head><body data-page="profile" class="bg-surface text-on-surface font-body antialiased loading">
   <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col pb-24">
 
     
@@ -8,10 +8,7 @@
         <h1 class="font-headline text-headline-md text-on-surface">My Profile</h1>
       </div>
 
-      <span class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded-full bg-secondary text-on-secondary border border-primary/15 font-label text-label-sm">
-        <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
-        <span>Active Pass</span>
-      </span>
+      <span id="profile-status" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded-full bg-secondary text-on-secondary border border-primary/15 font-label text-label-sm"></span>
     </header>
 
     
@@ -42,23 +39,8 @@
       
       <section aria-label="Personal and transport details" class="bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm" style="box-shadow: 0 8px 20px rgba(18, 60, 50, 0.06), inset 0 -3px 0 rgba(18, 60, 50, 0.05);"></section>
 
-      
-      <section aria-label="Support and account actions" class="flex flex-col gap-gutter-sm">
-        <a href="#" class="bg-surface-container border border-primary/30 rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm transition-colors duration-state-change hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" style="box-shadow: 0 8px 20px rgba(18, 60, 50, 0.06), inset 0 -3px 0 rgba(18, 60, 50, 0.05);">
-          <div class="flex items-center gap-gutter-sm">
-            <div class="w-11 h-11 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
-              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">support_agent</span>
-            </div>
-            <div class="flex flex-col">
-              <span class="font-headline text-title-md text-on-surface">Customer Support</span>
-              <span class="font-body text-body-sm text-on-surface-variant">Instant chat, FAQs &amp; stop changes</span>
-            </div>
-          </div>
-
-          <span class="material-symbols-outlined text-title-lg text-primary shrink-0" aria-hidden="true">arrow_forward</span>
-        </a>
-
-        <a href="#" class="bg-surface-container border border-outline-variant rounded-lg px-gutter-md py-3 flex items-center justify-between gap-gutter-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+      <section aria-label="Account actions" class="flex flex-col gap-gutter-sm">
+        <a id="profile-signout" href="#" class="bg-surface-container border border-outline-variant rounded-lg px-gutter-md py-3 flex items-center justify-between gap-gutter-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
           <div class="flex items-center gap-gutter-sm">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
             <span class="font-headline text-label-md">Sign Out</span>

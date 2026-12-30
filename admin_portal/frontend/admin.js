@@ -267,11 +267,10 @@ function navigate() {
   if (!data) return;
   const [page, key] = location.hash.slice(1).split("/");
   const allowedPage = (p) =>
-    p === "security" ? data.access.includes("accounts") : data.access.includes(p);
-  area =
-    allowedPage(page) && Object.hasOwn(pages, page)
-      ? page
-      : "dashboard";
+    p === "security"
+      ? data.access.includes("accounts")
+      : data.access.includes(p);
+  area = allowedPage(page) && Object.hasOwn(pages, page) ? page : "dashboard";
   selected = Number(key);
   filters = {};
   focusBus = null;
@@ -286,13 +285,18 @@ function render() {
   if (!data) return;
   const { user, access } = data;
   $("nav").innerHTML = Object.entries(pages)
-    .filter(([a]) =>
-      a === "dashboard" || (a === "security" ? access.includes("accounts") : access.includes(a)),
+    .filter(
+      ([a]) =>
+        a === "dashboard" ||
+        (a === "security" ? access.includes("accounts") : access.includes(a)),
     )
     .map(([a, [ic, label]]) => {
-      const n = a === "security"
-        ? (data.security || []).filter((x) => x.severity === "high" || x.severity === "critical").length
-        : openCases(a).length;
+      const n =
+        a === "security"
+          ? (data.security || []).filter(
+              (x) => x.severity === "high" || x.severity === "critical",
+            ).length
+          : openCases(a).length;
       return `<a href="#${a}" data-page="${a}" class="${area === a ? "on" : ""}">${icon(ic)}${label}${n ? tag(n, a === "emergency" || a === "security" ? "coral" : "yellow") : ""}</a>`;
     })
     .join("");
@@ -311,9 +315,14 @@ function render() {
     n.scrollLeft,
     n.scrollTop,
   ]);
-  el("view").innerHTML = { dashboard, fleet, queries, delays, emergency, security }[
-    area
-  ]();
+  el("view").innerHTML = {
+    dashboard,
+    fleet,
+    queries,
+    delays,
+    emergency,
+    security,
+  }[area]();
   document.querySelectorAll(".scroll").forEach((n, i) => {
     if (scroll[i]) n.scrollTo(...scroll[i]);
   });
@@ -377,6 +386,7 @@ function dashboard() {
  <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${pending ? btn("manage", "Manage transport", "lavender") : ""}${btn("fleet", "View fleet", "blue")}</div></div>
  <div class="metrics">${metric("Total buses", Object.keys(data.buses).length, "blue", "directions_bus") + metric("Active buses", t.length, "green", "my_location") + metric("Live GPS", t.filter((t) => t.fresh).length, "green", "satellite_alt") + metric("Delayed buses", t.filter(delayOf).length, "yellow", "schedule") + metric("Emergencies", emergencies.length, "coral", "emergency")}</div>
  <div class="ministats">${btn("pickups", "Today's pickups · " + holds(h), "white")}${data.access.includes("queries") ? btn("queries", "Open queries · " + queriesOpen.length, "white") : ""}${pending ? btn("pending", "Approvals · " + pending.length, "white") : ""}${btn("emergency", "Replacements · " + emergencies.filter((r) => r.status === "Dispatched").length, "white")}</div>
+ ${officeActions()}
  <div class="split">${mapCard(false)}${card("Incidents & Delays", incidents, tag(emergencies.length + " active", emergencies.length ? "coral" : "green"))}</div>
  ${data.access.includes("queries") ? card("Recent Queries & Complaints", ticketTable(all("queries").slice(0, 4)), btn("queries", "View all", "yellow")) : ""}
  <div class="pair" id="pickups">${card("Pickup requests by route", chart(Object.keys(data.routes).map((k) => ["Route " + k, holds(h.filter((r) => r.route === k))])), tag("Today", "green"))}${card("Pickup & Hold Requests", pickups)}</div><div id="pending">${accounts}</div></div>`;
@@ -632,12 +642,20 @@ function detail(r) {
       action("Reply", q ? "Reply to user" : "Reply to driver", "dark"),
       action("Internal note"),
     );
-    if (r.kind === "Stop change" && data.access.includes("accounts"))
+    if (
+      r.kind === "Stop change" &&
+      data.access.includes("accounts") &&
+      (!r.end_day || r.end_day >= data.day)
+    )
       actions.push(action("Approve stop", "Approve stop change", "lavender"));
     if (!r.urgent) actions.push(action("Escalate", "Escalate", "red"));
-    actions.push(
-      action("Resolve", q ? "Resolve ticket" : "Mark resolved", "green"),
-    );
+    if (r.decision) {
+      if (data.access.includes("accounts"))
+        actions.push(action("Resolve", "Decline request", "red"));
+    } else
+      actions.push(
+        action("Resolve", q ? "Resolve ticket" : "Mark resolved", "green"),
+      );
   }
   const stages = [
     "New",
@@ -662,13 +680,40 @@ function detail(r) {
         ],
         ...(r.minutes ? [["Reported delay", r.minutes + " min"]] : []),
         ...(r.area === "emergency"
-          ? [["Verification", r.verified_at ? "Verified · " + r.verified_by + " · " + at(r.verified_at) : "Unverified"]]
+          ? [
+              [
+                "Verification",
+                r.verified_at
+                  ? "Verified · " + r.verified_by + " · " + at(r.verified_at)
+                  : "Unverified",
+              ],
+            ]
           : []),
         ...(r.replacement
           ? [["Replacement", "Bus " + r.replacement + " · " + r.backup]]
           : []),
       ]);
-  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}${r.decision ? stopRequestSummary(r) : ""}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+}
+function stopRequestSummary(r) {
+  const format = (day) =>
+    new Date(day + "T00:00:00+05:30").toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  const days = (Date.parse(r.end_day) - Date.parse(r.start_day)) / 86400000 + 1;
+  const status =
+    r.decision === "Pending" && r.end_day < data.day ? "Expired" : r.decision;
+  return facts([
+    ["Regular stop", r.base_stop + " · Route " + r.base_route],
+    ["Requested stop", r.new_stop + " · Route " + r.new_route],
+    ["From", format(r.start_day)],
+    ["Through", format(r.end_day)],
+    ["Duration", days + (days === 1 ? " day" : " days")],
+    ["Decision", status],
+  ]);
 }
 function queries() {
   const list = all("queries").sort(
@@ -739,15 +784,35 @@ function security() {
   const logs = data.security || [];
   const locked = data.locked || [];
   const sessions = data.sessions || [];
-  const alerts = logs.filter((x) => x.severity === "high" || x.severity === "critical").length;
-  const unverified = openCases("emergency").filter((r) => !r.verified_at).length;
+  const alerts = logs.filter(
+    (x) => x.severity === "high" || x.severity === "critical",
+  ).length;
+  const unverified = openCases("emergency").filter(
+    (r) => !r.verified_at,
+  ).length;
   const sevColor = (s) =>
-    s === "critical" ? "coral" : s === "high" ? "red" : s === "warn" ? "yellow" : "gray";
+    s === "critical"
+      ? "coral"
+      : s === "high"
+        ? "red"
+        : s === "warn"
+          ? "yellow"
+          : "gray";
   const stats = [
     ["High / Critical alerts", alerts, alerts ? "coral" : "green", "warning"],
-    ["Locked accounts", locked.length, locked.length ? "yellow" : "green", "lock"],
+    [
+      "Locked accounts",
+      locked.length,
+      locked.length ? "yellow" : "green",
+      "lock",
+    ],
     ["Active devices", sessions.length, "blue", "devices"],
-    ["Unverified emergencies", unverified, unverified ? "coral" : "green", "verified_user"],
+    [
+      "Unverified emergencies",
+      unverified,
+      unverified ? "coral" : "green",
+      "verified_user",
+    ],
   ];
   return `<div class="stack">
     <div class="metrics">${stats.map((x) => metric(...x)).join("")}</div>
@@ -839,7 +904,25 @@ function handleCase(op, r) {
         : "");
   if (op === "Update delay")
     html = `<label>Estimated delay in minutes<input required type="number" name="minutes" value="${r.minutes || ""}" min="1" max="720"></label>`;
+  if (op === "Resolve" && r.decision) {
+    return modal(
+      "Decline stop change",
+      stopRequestSummary(r) + message("Reason to send to " + esc(r.name)),
+      "Decline request",
+      send,
+    );
+  }
   if (op === "Approve stop") {
+    if (r.decision) {
+      return modal(
+        "Approve stop change",
+        `<p>${esc(r.name)} · ${esc(r.uid)}</p>` +
+          stopRequestSummary(r) +
+          check("Apply to pickup and return for these dates only."),
+        "Approve request",
+        () => send({ confirmed: true }),
+      );
+    }
     const choices = Object.entries(data.routes).flatMap(([route, stops]) =>
       stops
         .slice(0, -1)
@@ -854,7 +937,7 @@ function handleCase(op, r) {
     modal(
       "Approve stop change",
       `<p>${esc(r.name)} · ${esc(r.stop)} · Route ${esc(r.route)}</p><p>${esc(r.details)}</p><label>New pickup assignment<select name="newStop" required><option value="">Select stop</option>${choices.join("")}</select></label>` +
-        check("I verified this change with the college."),
+        check("I verified this permanent change with the college."),
       "Update pickup",
       (fields) => {
         const [route, stop] = JSON.parse(fields.newStop);
@@ -888,7 +971,7 @@ function handleCase(op, r) {
         "No available replacements",
         "<p>No free authorised bus and driver pair. Coordinate assistance with the transport office.</p>",
       );
-    html = `<label>Available driver & bus<select name="pair">${options.join("")}</select></label><p>This reserves the bus and sends an in-app request to the driver. Confirm the handover separately.</p>`;
+    html = `<label>Available driver & bus<select name="pair">${options.join("")}</select></label><label>Estimated arrival in minutes · optional<input type="number" name="minutes" min="1" max="720"></label><p>This reserves the bus and sends an in-app request to the driver. Confirm the handover separately.</p>`;
   }
   if (op === "Transfer")
     html =
@@ -997,6 +1080,35 @@ document.addEventListener("click", async (e) => {
       );
     }
     if (act === "account") return review(key);
+    if (act === "planning") return allocation();
+    if (act === "plan") return setBusPlan(key);
+    if (act === "calendar") return schoolCalendar();
+    if (act === "event") return editService(key);
+    if (act === "remove-day")
+      return modal(
+        "Remove schedule",
+        "Use the fallback timetable instead?",
+        "Remove",
+        () => save("admin-calendar", { day: key, remove: true }),
+      );
+    if (act === "passes") return managePasses();
+    if (act === "pass-status") return passStatus(key === "suspend");
+    if (act === "pass-profile") return passProfile();
+    if (act === "late") return lateReview();
+    if (act === "review-late")
+      return modal(
+        "Verify late arrival",
+        '<label>Reason shown on passes<input name="reason" required maxlength="150"></label>' +
+          check("I verified the arrival and boarding records."),
+        "Issue late passes",
+        (f) =>
+          save("admin-late", {
+            ...f,
+            trip: Number(key),
+            confirmed: !!f.confirmed,
+          }),
+      );
+    if (act === "analytics") return await monthly();
     if (act === "manage") return management();
     if (act === "add-route") return addRoute();
     if (act === "add-bus") return addBus();
@@ -1256,3 +1368,243 @@ async function boot() {
   }
 }
 boot();
+
+function officeActions() {
+  if (!data.plans) return "";
+  const pending = data.lateRuns.filter(
+    (r) => r.day === data.day && !r.approved && r.boarded,
+  );
+  return `<div class="line campus-actions">
+    ${btn("calendar", "College calendar", "blue")}${btn("planning", "Bus allocation", "green")}
+    ${data.access.includes("accounts") ? btn("passes", "Bus passes", "lavender") : ""}
+    ${btn("late", "Late arrivals" + (pending.length ? " · " + pending.length : ""), pending.length ? "yellow" : "white")}
+    ${btn("analytics", "Monthly report", "white")}</div>`;
+}
+function schoolCalendar() {
+  modal(
+    "College calendar",
+    `<p>Publish a timetable for all routes. A dated change takes priority over regular service.</p>
+    ${btn("event", "Regular timetable", "green", "default")}${btn("event", "Add a date", "dark")}
+    ${data.calendar
+      .map(
+        (
+          r,
+        ) => `<div class="item"><div class="row"><b>${esc(r.label)}</b><small>${r.day === "default" ? "Regular" : esc(r.day)}</small></div>
+       <p>${r.closed ? "No bus service" : esc(r.college) + " to college · " + esc(r.home) + " return · Report by " + esc(r.reporting)}</p>
+       <div class="line">${btn("event", "Edit", "white", r.day)}${btn("remove-day", "Remove", "red", r.day)}</div></div>`,
+      )
+      .join("")}`,
+  );
+}
+function editService(day) {
+  const entry = data.calendar.find((d) => d.day === day),
+    base =
+      entry || data.calendar.find((d) => d.day === "default") || data.slots;
+  const time = (k, name) =>
+    `<label>${name}<input required name="${k}" type="time" value="${esc(base[k] || data.slots[k] || "")}"></label>`;
+  modal(
+    day === "default" ? "Regular timetable" : "Schedule change",
+    `${day !== "default" ? `<label>Date<input required type="date" name="day" value="${esc(day || data.day)}" min="${data.day}" ${day ? "readonly" : ""}></label>` : ""}
+    <label>Name<input name="label" maxlength="60" value="${esc(entry?.label || (day === "default" ? "Regular service" : ""))}" placeholder="Exams, half day or holiday" required></label>
+    ${day !== "default" ? `<label class="line"><input type="checkbox" style="width:auto" name="closed" ${entry?.closed ? "checked" : ""}>No service on this date</label>` : ""}
+    <div class="stack" id="service-times"><div class="pair">${time("college", "Morning departure")}${time("home", "Campus departure")}</div>${time("reporting", "Campus reporting time")}</div>`,
+    "Publish schedule",
+    (f) =>
+      save("admin-calendar", { ...f, day: day || f.day, closed: !!f.closed }),
+  );
+  const closed = $('[name="closed"]');
+  if (closed) {
+    closed.onchange = () => {
+      el("service-times").hidden = closed.checked;
+      el("service-times")
+        .querySelectorAll("input")
+        .forEach((n) => (n.disabled = closed.checked));
+    };
+    closed.onchange();
+  }
+}
+function allocation() {
+  modal(
+    "Bus allocation",
+    `<p>Today’s requests and confirmed boardings indicate demand. Drivers confirm actual occupancy.</p>
+    ${
+      data.demand
+        .map(
+          (
+            d,
+          ) => `<div class="item"><div class="row"><b>Route ${esc(d.route)} · To ${esc(d.direction)}</b>${tag(d.total + " / " + (d.capacity || "—"), d.capacity && d.total > d.capacity ? "coral" : "blue")}</div>
+      <p>${d.bus ? "Bus " + esc(d.bus) : "No bus assigned"} · ${esc(d.advice)}</p>
+      ${d.spare ? `<p>Spare to review · Bus ${esc(d.spare)}</p>` : ""}</div>`,
+        )
+        .join("") || empty("No requests or active trips yet.")
+    }
+    <h3>Capacity & parking</h3>
+    ${
+      Object.keys(data.buses)
+        .map((bus) => {
+          const p = data.plans.find((x) => x.bus === bus);
+          return `<div class="item row"><div><b>Bus ${esc(bus)}</b><p>${p ? esc([p.route ? "Route " + p.route : "Spare", p.bay, p.capacity + " riders"].filter(Boolean).join(" · ")) : "No plan yet"}</p></div>${btn("plan", "Edit", "blue", bus)}</div>`;
+        })
+        .join("") || empty("Add a bus in Manage transport first.")
+    }`,
+  );
+}
+function setBusPlan(bus) {
+  const p = data.plans.find((x) => x.bus === bus) || {};
+  modal(
+    "Bus " + bus,
+    `<p>This plan helps riders find their bus. The active trip takes priority.</p>
+    <label>Planned route<select name="route">${option("", "Spare bus")}${Object.keys(
+      data.routes,
+    )
+      .map((r) => option(r, "Route " + r, p.route))
+      .join("")}</select></label>
+    <label>Permitted capacity<input name="capacity" required min="1" max="250" type="number" value="${p.capacity || ""}"></label>
+    <label>Parking zone and bay<input name="bay" maxlength="45" value="${esc(p.bay || "")}" placeholder="Zone B · Bay 07"></label>
+    <p>Optional coordinates place the bay on the campus map.</p>
+    <div class="pair"><label>Latitude<input type="number" min="-90" max="90" step="any" name="lat" value="${p.lat ?? ""}"></label>
+      <label>Longitude<input type="number" min="-180" max="180" step="any" name="lon" value="${p.lon ?? ""}"></label></div>`,
+    "Save bus plan",
+    (f) => save("admin-plan", { ...f, bus }),
+  );
+}
+function lateReview() {
+  modal(
+    "Campus arrivals",
+    `<p>Only riders with a recorded boarding qualify for a same-day late entry record. Set reporting times in the college calendar.</p>
+    ${
+      data.lateRuns
+        .map(
+          (
+            l,
+          ) => `<div class="item stack tight"><div class="row"><b>Bus ${esc(l.bus)} · ${esc(l.day)}</b>${tag(Math.floor((l.actual - l.expected) / 60) + " min late", "yellow")}</div>
+    <p>Due ${clock(l.expected)} · Arrived ${clock(l.actual)} · ${l.boarded} boarded</p>
+    ${l.approved ? tag("Verified", "green") : l.day === data.day && l.boarded ? btn("review-late", "Review delay", "dark", l.trip) : "No eligible riders today"}</div>`,
+        )
+        .join("") || empty("No recorded late arrivals.")
+    }`,
+  );
+}
+function managePasses() {
+  modal(
+    "Bus passes",
+    `<p>Update a rider’s photo, department and validity date, or manage a suspension.</p>
+    ${btn("pass-profile", "Update or renew pass", "green")}
+    ${btn("pass-status", "Suspend pass", "red", "suspend")}
+    ${btn("pass-status", "Lift suspension", "blue", "resume")}`,
+  );
+}
+function passStatus(suspend) {
+  const label = suspend ? "Suspend pass" : "Lift suspension";
+  modal(
+    label,
+    `<label>Register number or teacher ID<input required name="uid" maxlength="64"></label>
+    ${check(suspend ? "Suspend this pass without disabling the rider’s account." : "Remove the suspension. The original expiry date still applies.")}`,
+    label,
+    (f) => save("admin-pass-status", { uid: f.uid, suspend }),
+  );
+}
+function passProfile() {
+  modal(
+    "Pass details",
+    `<label>Register number or teacher ID<input required name="uid" maxlength="64"></label>
+    <label>Department<input required name="department" maxlength="60"></label>
+    <label>Year or faculty designation<input required name="batch" maxlength="60"></label>
+    <label>Valid through<input type="date" name="until" required></label>
+    <label>College portrait · optional<input type="file" accept="image/png,image/jpeg" id="portrait"></label>`,
+    "Save details",
+    async (f) => {
+      const file = el("portrait").files[0];
+      if (file) {
+        try {
+          const image = await createImageBitmap(file);
+          const canvas = document.createElement("canvas"),
+            scale = Math.min(132 / image.width, 156 / image.height, 1);
+          canvas.width = image.width * scale;
+          canvas.height = image.height * scale;
+          canvas
+            .getContext("2d")
+            .drawImage(image, 0, 0, canvas.width, canvas.height);
+          image.close();
+          f.photo = canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
+          if (f.photo.length > 13652) throw Error();
+        } catch {
+          el("error").textContent = "Choose a smaller JPEG or PNG.";
+          return;
+        }
+      }
+      await save("admin-pass", f);
+    },
+  );
+}
+async function monthly(month = data.day.slice(0, 7)) {
+  const report = await api("admin-analytics", { month });
+  const t = report.totals;
+  const groups = [
+    [
+      ["Trips", "Measured", "On time", "Late"],
+      [[t.trips, t.measured, t.measured - (t.late || 0), t.late || 0]],
+    ],
+    [
+      ["Route", "Towards", "Requests", "Boarded", "Missed"],
+      report.routes.map((x) => [
+        x.route,
+        x.direction,
+        x.requests,
+        x.boarded,
+        x.missed,
+      ]),
+    ],
+    [
+      ["Bus", "Trips", "Boarded", "Current capacity"],
+      report.fleet.map((x) => [x.bus, x.trips, x.boarded, x.capacity || "—"]),
+    ],
+    [
+      ["Issue", "Reported", "Resolved"],
+      report.reports.map((x) => [x.kind, x.total, x.resolved]),
+    ],
+  ];
+  modal(
+    "Monthly report",
+    `<label>Month<input type="month" value="${esc(month)}" id="report-month"></label>
+    <p>Punctuality uses recorded campus arrivals with a reporting time. Boarding totals cover confirmed requests.</p>
+    ${groups
+      .map(([headers, items]) =>
+        table(
+          headers,
+          items.map(
+            (r) =>
+              "<tr>" +
+              r.map((v) => "<td>" + esc(v) + "</td>").join("") +
+              "</tr>",
+          ),
+        ),
+      )
+      .join("")}
+    <button type="button" class="dark" id="csv-export">Download CSV</button>`,
+  );
+  el("report-month").onchange = (e) => {
+    if (e.target.value)
+      monthly(e.target.value).catch((err) => toast(err.message));
+  };
+  el("csv-export").onclick = () => {
+    const cell = (v) =>
+      '"' +
+      String(v)
+        .replace(/^([=+@-])/, "'$1")
+        .replaceAll('"', '""') +
+      '"';
+    const csv = groups
+      .map(([header, items]) =>
+        [header, ...items].map((r) => r.map(cell).join(",")).join("\r\n"),
+      )
+      .join("\r\n\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob(["\ufeff" + csv], { type: "text/csv" }),
+    );
+    a.download = "SJCE-Ride-" + month + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}

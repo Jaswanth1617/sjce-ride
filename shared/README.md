@@ -16,7 +16,7 @@ Every request reads the snapshot and writes replace the full snapshot. This appr
 
 ### Vercel previews
 
-The login page loads its configuration through `POST /api/config`. Previews use the private Blob path `preview/v1/transport.bin` and ignore college database URLs. Configure a separate private preview store when available. Previews on one store share the same preview office. Use synthetic data only. Email registration and notification delivery are disabled in preview.
+The login page loads its configuration through `POST /api/config`. The [integeration preview](../SUPABASE_SETUP.md#integration-preview) uses a dedicated Supabase database when configured. Other previews use the private Blob path `preview/bus2/transport.bin` and ignore college database URLs. Configure a separate private preview store when available. Previews on one store share the same preview office. Use synthetic data only. Email registration and notification delivery are disabled in preview.
 
 Set a random `RIDE_PREVIEW_SETUP_KEY` of at least 32 characters in the Preview environment for first-time setup at `/admin#setup`. Use a separate `RIDE_PREVIEW_TRIAL` for expiring trip accounts in the format below. Their trips are separate from both offices. The preview health check reads the private storage path. Also test a real sign-in after each deployment.
 
@@ -83,3 +83,9 @@ python manage.py reports
 ```
 
 For a private multi-device trial, a WSGI entry point is provided in [wsgi.py](../wsgi.py). For example, install Waitress in a virtual environment and run `waitress-serve --listen=127.0.0.1:8765 wsgi:application` behind a college-controlled HTTPS reverse proxy. Keep registration, access policy, log and GPS retention, backups and incident routing under college control. A public launch needs load testing, validated transport data, monitoring, stronger operational safeguards and a verified emergency escalation process. This local build has not been field tested.
+
+## Background notifications
+
+Configure the VAPID public key, private key and subject from `.env.example` in the intended server environment. Use the same key pair on every instance. The subject is a contact URI such as `mailto:transport@example.edu`. Restart the server after configuration. Avoid exposing the private key in client code or logs.
+
+The browser uses a service worker at `/sw.js`. Riders opt in under Home → Reminders. Drivers can opt in on Profile. Practice accounts have no external delivery. A subscription is tied to an active session. Sign in and enable again after logout or expiry. Test with two devices, a closed rider tab and a GPS update from the driver. Notifications are best effort and the in-app inbox remains available. For large fleets, measure push fan-out and move delivery to a durable queue before rollout.

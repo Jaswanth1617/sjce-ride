@@ -1,0 +1,234 @@
+"""Optional Chromium smoke test against an isolated local application and synthetic data."""
+
+import os, tempfile, threading, shutil
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from tests import fixtures
+import server
+from student_teacher_driver import ride
+from admin_portal import admin
+
+os.environ.update(RIDE_TILES="0", RIDE_DEBUG="1")
+folder = tempfile.TemporaryDirectory()
+ride.DB = Path(folder.name) / "pilot.sqlite"
+fixtures.seed()
+with ride.database() as c:
+    secret = ride.one(
+        c, "SELECT secret FROM administrators WHERE uid=?", fixtures.DEMO_ID
+    )["secret"]
+    c.execute(
+        "INSERT INTO bus_plans VALUES('12','04',34,'Zone B · Bay 07',12.8698,80.2196)"
+    )
+    c.execute(
+        "INSERT INTO service_days VALUES('default','Regular service','07:20','16:30','08:00',0)"
+    )
+    c.execute(
+        "INSERT INTO pass_profiles(uid,department,batch,valid_until) VALUES('22CS1048','CSE','III','2035-06-30')"
+    )
+with server.make_server(
+    "127.0.0.1", 0, server.app, server_class=server.Server, handler_class=server.Quiet
+) as httpd, sync_playwright() as pw:
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:" + str(httpd.server_port)
+    b = pw.chromium.launch(
+        executable_path=os.getenv("RIDE_TEST_CHROMIUM") or shutil.which("chromium"),
+    )
+    errors = []
+
+    def tab(role, uid, width=390):
+        p = b.new_page(viewport={"width": width, "height": 844}, locale="en-IN")
+        p.set_default_timeout(5500)
+        p.route("https://**", lambda r: r.abort())
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on("dialog", lambda d: d.dismiss())
+        p.goto(base + ("/admin" if role == "admin" else "/"))
+        p.locator("body:not(.loading)").wait_for()
+        if role == "admin":
+            p.locator("#scopes label").first.click()
+            for k, v in {
+                "email": "transport.admin@example.test",
+                "code": admin.totp(secret, ride.now() // 30),
+                "id": uid,
+                "password": "RideDemo!26",
+            }.items():
+                p.locator(f"[name={k}]").fill(v)
+            p.locator("#credentials [type=submit]").click()
+            p.locator(".campus-actions").wait_for()
+        else:
+            p.locator("#tab-" + role).click()
+            f = p.locator("#panel-" + role + " form")
+            f.locator("input").nth(0).fill(uid)
+            f.locator("input").nth(1).fill("RideDemo!26")
+            f.locator("input").nth(1).press("Enter")
+            p.wait_for_url("**/views/*.html")
+            p.locator("body:not(.loading)").wait_for()
+        return p
+
+    def snap(p, name):
+        print(
+            name,
+            p.url,
+            p.evaluate("document.body.scrollWidth-window.innerWidth"),
+            errors,
+            flush=True,
+        )
+        assert p.evaluate("document.body.scrollWidth <= window.innerWidth"), name
+        if os.getenv("RIDE_TEST_SHOTS"):
+            p.screenshot(
+                path=os.path.join(
+                    os.environ["RIDE_TEST_SHOTS"], "ride-" + name + ".png"
+                ),
+                full_page=True,
+            )
+
+    try:
+        p = tab("student", "22CS1048")
+        snap(p, "home")
+        p.get_by_role("button", name="Reminders", exact=True).first.click()
+        snap(p, "reminders")
+        p.locator("input[name=walk]").fill("6")
+        p.locator("#ride-settings [type=submit], #ride-settings button.dark").click()
+        p.locator("dialog").wait_for(state="hidden")
+        p.get_by_role("link", name="Bus pass", exact=True).click()
+        panel = p.locator("#digital-pass")
+        panel.get_by_text("Active", exact=True).wait_for()
+        for detail in ("22CS1048", "CSE · III", "12", "Perumbakkam", "2035"):
+            assert detail in panel.inner_text()
+        clock = panel.locator("time").inner_text()
+        assert "IST" in clock
+        p.wait_for_function(
+            "t => document.querySelector('#digital-pass time').textContent !== t",
+            arg=clock,
+        )
+        assert not panel.locator("canvas, input").count()
+        snap(p, "pass")
+        p.locator("dialog button").first.click()
+        p.get_by_role("button", name="Find bus", exact=True).click()
+        p.locator("#bay-map").wait_for()
+        snap(p, "parking")
+        p.locator("dialog button").first.click()
+        p.locator("#trip-choice button").click()
+        p.get_by_text("Towards home", exact=True).wait_for()
+        p.locator("#hold-btn").click()
+        p.get_by_text("Press and hold to board at campus.").wait_for()
+        p.locator("#hold-place-btn").press("Enter")
+        p.locator("#hold-ready").click()
+        p.locator("#manual").click()
+        p.get_by_text("Checked in", exact=True).wait_for()
+        snap(p, "hold")
+        p.get_by_role("link", name="Support", exact=True).click()
+        p.get_by_text("How can we help today?").wait_for()
+        snap(p, "support")
+        p.locator("#request-stop").click()
+        p.locator("#stop-request").wait_for()
+        p.locator("dialog button").first.click()
+        p.locator("#report-issue").click()
+        p.locator("dialog textarea").wait_for()
+        p.locator("dialog button").first.click()
+        p.get_by_role("link", name="Profile", exact=True).click()
+        p.locator("#profile-pass").wait_for()
+        snap(p, "profile")
+        f = tab("teacher", "FAC-402", 360)
+        f.get_by_role("link", name="Bus pass", exact=True).click()
+        f.locator("#digital-pass").get_by_text("FAC-402", exact=False).wait_for()
+        assert not f.locator("dialog canvas, dialog input, #verify").count()
+        snap(f, "faculty-pass")
+        f.locator("dialog button").first.click()
+        f.get_by_role("link", name="Profile", exact=True).click()
+        for rider in (p, f):
+            rider.locator("#profile-pass").wait_for()
+            assert rider.locator("#profile-tools").inner_text() == "Reminders"
+            assert rider.locator("main").get_by_text("Support").count() == 0
+            support = rider.get_by_role("link", name="Support", exact=True)
+            assert support.get_attribute("href") == "/views/support.html"
+        p.locator("#profile-pass").click()
+        panel.get_by_text("Active", exact=True).wait_for()
+        f.get_by_role("link", name="Home", exact=True).click()
+        f.get_by_role("button", name="Request change", exact=True).click()
+        form = f.locator("#stop-request")
+        form.locator("[name=place]").select_option(label="Velachery · Route 07")
+        form.locator("[name=endDay]").fill(ride.DAY(ride.now() + 2 * 86400))
+        form.get_by_text("3 days", exact=False).wait_for()
+        snap(f, "stop-request")
+        form.locator("[type=submit]").click()
+        f.get_by_text("Waiting for approval.", exact=False).wait_for()
+        f.locator("dialog button").first.click()
+        f.get_by_role("link", name="Support", exact=True).click()
+        f.get_by_text("Pending approval", exact=False).wait_for()
+        a = tab("admin", fixtures.DEMO_ID, 1280)
+        a.locator('[data-act="queries"]:visible').first.click()
+        a.get_by_role("button", name="Approve stop change").click()
+        a.locator("dialog").get_by_text("3 days", exact=True).wait_for()
+        snap(a, "approve-stop")
+        a.locator('dialog [name="confirmed"]').check()
+        a.get_by_role("button", name="Approve request").click()
+        a.locator("dialog").wait_for(state="hidden")
+        f.get_by_text("Approved · Active", exact=False).wait_for(timeout=9000)
+        f.get_by_role("link", name="Profile", exact=True).click()
+        f.get_by_text("Velachery", exact=True).wait_for()
+        snap(f, "temporary-stop")
+        f.locator("#profile-pass").click()
+        f.locator("#digital-pass").get_by_text("Velachery", exact=True).wait_for()
+        f.locator("#digital-pass").get_by_text("Stop until", exact=True).wait_for()
+        f.locator("dialog button").first.click()
+        d = tab("driver", "9000000012")
+        snap(d, "driver")
+        d.get_by_text("Towards Home", exact=True).click()
+        d.get_by_text("SJCE Campus: 1 requested", exact=False).wait_for()
+        d.get_by_text("START TRIP", exact=True).click()
+        d.wait_for_url("**/live.html")
+        d.locator("body:not(.loading)").wait_for()
+        snap(d, "live")
+        a.locator('[data-page="dashboard"]:visible').first.click()
+        snap(a, "admin")
+        for act in ["calendar", "planning", "passes", "late", "analytics"]:
+            a.locator('[data-act="' + act + '"]').first.click()
+            a.locator("dialog[open]").wait_for()
+            snap(a, act)
+            a.locator("dialog [data-act=close]").click()
+        a.locator("[data-act=calendar]").click()
+        a.get_by_role("button", name="Add a date", exact=True).click()
+        a.locator("dialog [name=day]").fill("2035-06-16")
+        a.locator("dialog [name=label]").fill("College closed")
+        a.locator("dialog [name=closed]").check()
+        a.locator("dialog [type=submit]").click()
+        a.locator("dialog").wait_for(state="hidden")
+        a.locator("[data-act=calendar]").click()
+        a.get_by_text("College closed", exact=True).wait_for()
+        a.locator("dialog [data-act=close]").click()
+        a.locator("[data-act=planning]").click()
+        a.locator('dialog [data-act=plan][data-key="08"]').click()
+        a.locator("dialog [name=capacity]").fill("44")
+        a.locator("dialog [type=submit]").click()
+        a.locator("dialog").wait_for(state="hidden")
+        a.locator("[data-act=analytics]").click()
+        with a.expect_download() as dl:
+            a.locator("#csv-export").click()
+        assert "Current capacity" in dl.value.path().read_text()
+        a.locator("dialog [data-act=close]").click()
+        a.set_viewport_size({"width": 365, "height": 790})
+        snap(a, "office-phone")
+        for action, status in [("suspend", "Suspended"), ("resume", "Active")]:
+            a.locator('[data-act="passes"]').first.click()
+            a.locator(f'dialog [data-key="{action}"]').click()
+            a.locator('dialog [name="uid"]').fill("22CS1048")
+            a.locator('dialog [name="confirmed"]').check()
+            a.locator('dialog [type="submit"]').click()
+            a.locator("dialog").wait_for(state="hidden")
+            panel.get_by_text(status, exact=True).wait_for(timeout=9000)
+            assert p.locator("#profile-status").inner_text() == status + " Pass"
+            if action == "suspend":
+                snap(p, "suspended")
+        p.locator("dialog button").first.click()
+        for rider in (p, f):
+            rider.get_by_role("link", name="Sign Out", exact=True).click()
+            rider.wait_for_url(base + "/")
+        assert not errors, errors
+    except Exception:
+        for i, pg in enumerate(b.contexts):
+            for t in pg.pages:
+                print(t.url, t.locator("body").inner_text()[:420], errors)
+        raise
+    finally:
+        b.close()
+        httpd.shutdown()
