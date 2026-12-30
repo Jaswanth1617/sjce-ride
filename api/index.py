@@ -66,6 +66,9 @@ def preview():
 
 
 def practice_config():
+    # An explicitly connected preview authenticates against its own database.
+    if preview() and storage.is_postgres():
+        return None
     raw = os.getenv("RIDE_PREVIEW_TRIAL" if preview() else "RIDE_TRIAL")
     if not raw:
         return None
@@ -192,12 +195,13 @@ def transact(action, p, env, practice=None):
     # Practice accounts always use their own expiring SQLite snapshot.
     if practice:
         path = practice["path"]
-    elif preview():
-        # Never consult the college database, even for a failed practice login.
-        path = "preview/v1/transport.bin"
     elif storage.is_postgres():
-        _ensure_pg_init()
+        # Preview uses a restricted role against an already provisioned schema.
+        if not preview():
+            _ensure_pg_init()
         return server.api(action, p, env)
+    elif preview():
+        path = "preview/v1/transport.bin"
     else:
         path = "college/v1/transport.bin"
     if preview():
@@ -289,9 +293,18 @@ def app(environ, start_response):
             return [b""]
         ride.require(security.SAFE_ACTION.fullmatch(op or ""), "Not found.", 404)
         if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
-            postgres = not preview() and storage.is_postgres()
+            postgres = storage.is_postgres()
             configured = postgres or bool(os.getenv("BLOB_READ_WRITE_TOKEN"))
-            if preview():
+            if preview() and postgres:
+                with storage.connect_postgres_transaction() as c:
+                    # Check a real server-side read without exposing any account data.
+                    state = c.execute(
+                        "SELECT EXISTS (SELECT 1 FROM users) AS accounts, "
+                        "EXISTS (SELECT 1 FROM transport_network WHERE id = 1) AS routes"
+                    ).fetchone()
+                    ride.require(state["accounts"] and state["routes"],
+                                 "Preview data is not ready.", 503)
+            elif preview():
                 ride.require(configured, "Preview storage is unavailable.", 503)
                 # Probe the same private store used at sign-in, without writing.
                 stored_request("preview/v1/transport.bin")

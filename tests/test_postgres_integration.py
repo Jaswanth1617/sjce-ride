@@ -88,6 +88,24 @@ class AdapterUnitTests(unittest.TestCase):
         self.assertIn('"database": "postgres"', payload)
         self.assertIn('"storage": true', payload)
 
+    def test_preview_connection_is_separate_and_does_not_fall_back(self):
+        with patch.dict(os.environ, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF="integeration",
+                        RIDE_INTEGERATION_DB_URL="postgresql://preview/db",
+                        DATABASE_URL="postgresql://production/db"):
+            self.assertEqual(db.database_url(), "postgresql://preview/db")
+            self.assertIsNone(index.practice_config())
+            with patch.object(db, "open_postgres", side_effect=RuntimeError("offline")), \
+                 patch.object(index, "stored_request") as blob:
+                status = []
+                index.app({"PATH_INFO": "/api/health", "REQUEST_METHOD": "GET"},
+                          lambda s, h: status.append(s))
+                self.assertTrue(status[0].startswith("503"))
+                blob.assert_not_called()
+            with patch.dict(os.environ, VERCEL_GIT_COMMIT_REF="bus2.0"):
+                self.assertIsNone(db.database_url())
+            with patch.dict(os.environ, VERCEL_ENV="production"):
+                self.assertEqual(db.database_url(), "postgresql://production/db")
+
     def test_migration_backup_and_dry_run_do_not_modify_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -186,6 +204,17 @@ class LivePostgresTests(unittest.TestCase):
         student = call("login", role="student", id="22CS1048", password="RideDemo!26")[
             "token"
         ]
+        with patch.dict(os.environ, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF="integeration",
+                        RIDE_INTEGERATION_DB_URL=os.environ["TEST_DATABASE_URL"],
+                        DATABASE_URL="postgresql://invalid/production"), patch.object(
+                            index, "_ensure_pg_init", side_effect=AssertionError("Unexpected DDL")
+                        ):
+            status = []
+            health = index.app({"PATH_INFO": "/api/health", "REQUEST_METHOD": "GET"},
+                               lambda s, h: status.append(s))
+            self.assertTrue(status[0].startswith("200"))
+            self.assertIn(b'"database": "postgres"', b"".join(health))
+            self.assertEqual(call("state", student)["user"]["id"], "22CS1048")
         rider = call("state", student)
         self.assertEqual(rider["user"]["role"], "student")
         self.assertEqual(rider["trip"]["bus"], "12")

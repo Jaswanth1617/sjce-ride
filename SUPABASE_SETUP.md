@@ -9,6 +9,12 @@ The web server and Vercel API can use the same Supabase PostgreSQL database. Wit
 3. Use a database role that can initialize and own the private `sjce_ride` schema. Keep this schema outside the Supabase Data API exposed schemas. The browser only calls SJCE Ride's authenticated server endpoints. Database credentials belong on the server.
 4. Choose either a fresh installation or a migration before connecting users. The first server startup or hosted database request initializes the [schema](shared/schema.postgres.sql) under a transaction lock. Schema creation and the first migrated data copy use the same private namespace.
 
+## Integration preview
+
+Use the separate `sjce-ride-integeration` Vercel project for previews from the `integeration` branch. Set `RIDE_INTEGERATION_DB_URL` as a sensitive preview variable only. The preview expects a provisioned private `sjce_ride` schema, transport network and accounts. Its runtime role needs table data access and sequence usage, with no schema creation rights. The preview never runs schema initialization. Practice sign-in is disabled when this preview database is configured.
+
+The preview uses a one-time copy of the shared test data. It does not synchronize later edits to public tables. Sessions and verification codes start empty. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep production credentials and data separate from the preview.
+
 ## Fresh installation
 
 Run `python server.py --open` after configuring a private `RIDE_SETUP_KEY` of at least 32 random characters. Set up the first administrator at [local setup](http://127.0.0.1:8765/admin#setup) and follow the [office guide](admin_portal/README.md). The database starts empty. Optional email registration requires the domain and SMTP settings in the [server guide](shared/README.md).

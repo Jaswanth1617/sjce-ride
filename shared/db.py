@@ -41,6 +41,12 @@ INIT_LOCK_KEY = 4_920_184_731
 
 def database_url():
     """Return the configured PostgreSQL connection URL, or None for SQLite mode."""
+    if os.getenv("VERCEL_ENV") == "preview":
+        # The college URL must never be used in a preview, even if inherited.
+        ref = os.getenv("VERCEL_GIT_COMMIT_REF")
+        if ref and ref != "integeration":
+            return None
+        return os.environ.get("RIDE_INTEGERATION_DB_URL") or None
     return os.environ.get("DATABASE_URL") or os.environ.get("SUPABASE_DB_URL") or None
 
 
