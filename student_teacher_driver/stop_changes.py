@@ -24,7 +24,7 @@ def options(c, u):
 def effective(c, u):
     current = one(
         c,
-        """SELECT new_route,new_stop,end_day FROM stop_changes
+        """SELECT new_route,new_stop,start_day,end_day FROM stop_changes
            WHERE uid=? AND decision='Approved' AND ? BETWEEN start_day AND end_day""",
         u["id"],
         ride.DAY(ride.now()),
@@ -35,6 +35,7 @@ def effective(c, u):
         u,
         route=current["new_route"],
         stop=current["new_stop"],
+        since=current["start_day"],
         until=current["end_day"],
         regular_stop=u["stop"],
         regular_route=u["route"],
@@ -73,13 +74,22 @@ def prepare(c, u, p):
         "These dates overlap another pending or approved stop change.",
         409,
     )
-    reason = security.clean_text(p.get("details", ""), 0, 800)
-    require(reason is not None, "Keep the reason within 800 characters.")
-    days = (last - first).days + 1
-    summary = f"{stop} · Route {route} · {start} to {end} · {days} day{'s' if days != 1 else ''}"
-    return (u["id"], *base, route, stop, start, end), summary + (
-        " · " + reason if reason else ""
-    )
+    reason = security.clean_text(p.get("details"), 1, 800)
+    require(reason, "Enter a reason of up to 800 characters.")
+    summary = description(route, stop, start, end)
+    return (u["id"], *base, route, stop, start, end), summary + " · " + reason
+
+
+def description(route, stop, start, end):
+    days = (dt.date.fromisoformat(end) - dt.date.fromisoformat(start)).days + 1
+    return f"{stop} · Route {route} · {start} to {end} · {days} day{'s' if days != 1 else ''}"
+
+
+def request_reason(row):
+    # Older reports use the same summary, with no suffix if the reason was blank.
+    prefix = description(row["new_route"], row["new_stop"], row["start_day"], row["end_day"])
+    details = row["details"]
+    return "" if details == prefix else details.removeprefix(prefix + " · ")
 
 
 def approve(c, r, p, routes):

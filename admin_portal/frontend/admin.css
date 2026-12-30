@@ -1096,3 +1096,5 @@ dialog #service-times[hidden] {
     grid-column: 1/-1;
   }
 }
+
+.trip-reason { white-space:pre-wrap; overflow-wrap:anywhere; }

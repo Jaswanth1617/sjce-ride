@@ -693,7 +693,7 @@ function detail(r) {
           ? [["Replacement", "Bus " + r.replacement + " · " + r.backup]]
           : []),
       ]);
-  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}${r.decision ? stopRequestSummary(r) : ""}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}${r.decision ? stopRequestSummary(r) : `<div class="item"><p>${esc(r.details)}</p></div>`}<div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
 }
 function stopRequestSummary(r) {
   const format = (day) =>
@@ -713,7 +713,7 @@ function stopRequestSummary(r) {
     ["Through", format(r.end_day)],
     ["Duration", days + (days === 1 ? " day" : " days")],
     ["Decision", status],
-  ]);
+  ]) + `<div class="item"><b>Reason for trip change</b><p class="trip-reason">${esc(r.reason ?? r.details) || "No reason recorded"}</p></div>`;
 }
 function queries() {
   const list = all("queries").sort(
@@ -918,7 +918,7 @@ function handleCase(op, r) {
         "Approve stop change",
         `<p>${esc(r.name)} · ${esc(r.uid)}</p>` +
           stopRequestSummary(r) +
-          check("Apply to pickup and return for these dates only."),
+          check("Update the bus pass, pickup and return for these dates only."),
         "Approve request",
         () => send({ confirmed: true }),
       );

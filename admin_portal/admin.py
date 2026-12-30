@@ -87,6 +87,8 @@ def state(c, u, scope):
     )
     visible = {r["id"]: r for r in data["cases"]}
     for r in visible.values():
+        if r["decision"]:
+            r["reason"] = stop_changes.request_reason(r)
         r["urgent"] = bool(
             r["urgent"] or r["kind"] in ("Accident", "Medical emergency", "Safety")
         )

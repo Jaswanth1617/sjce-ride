@@ -748,7 +748,8 @@ def snapshot(c, u, direction):
     campus.enrich(c, u, t, data, n)
     if "until" in u:
         data["temporaryStop"] = dict(
-            until=u["until"], regular=u["regular_stop"], route=u["regular_route"]
+            since=u["since"], until=u["until"],
+            regular=u["regular_stop"], route=u["regular_route"],
         )
     data["reports"] = [
         dict(r)

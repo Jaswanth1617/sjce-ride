@@ -958,3 +958,15 @@ html[lang="ta"] [data-page="driver"] #pending { font-size:14px; }
 html[lang="ta"] [data-page="driver"] #ride-view > section:nth-of-type(3) h2 { font-size:16px; }
 html[lang="ta"] [role="tablist"] button { font-size:12px; padding-inline:1px; }
 html[lang="ta"] [data-page="register"] .role-row button { font-size:12px; }
+
+#stop-request select:disabled { opacity:.65; }
+#stop-duration { font-weight:600; color:#165344; }
+.ride-id .trip-window {
+  display:grid;
+  gap:3px;
+  border-radius:12px;
+  padding:10px 12px;
+  background:#fff1bf;
+  color:#493a10;
+  font-size:13px;
+}

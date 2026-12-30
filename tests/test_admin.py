@@ -100,6 +100,7 @@ class OfficeTests(unittest.TestCase):
             "s",
             "report",
             kind="Stop change",
+            details="Staying with family · exam week",
             route="07",
             stop="Velachery",
             startDay=day,
@@ -107,6 +108,8 @@ class OfficeTests(unittest.TestCase):
         )
         self.assertEqual(self.call("s", "state")["user"]["stop"], "Perumbakkam")
         self.assertEqual(self.call()["cases"][0]["new_stop"], "Velachery")
+        self.assertEqual(self.call()["cases"][0]["reason"], "Staying with family · exam week")
+        self.assertEqual(self.call("s", "ride-pass")["stop"], "Perumbakkam")
         self.call("s", "pickup", status="waiting")
         with self.assertRaises(ride.Problem):
             self.change(1, 0, "Approve stop", confirmed=True)
@@ -132,6 +135,7 @@ class OfficeTests(unittest.TestCase):
                 "f",
                 "report",
                 kind="Stop change",
+                details="Exam duty",
                 route="07",
                 stop="Velachery",
                 startDay=start,
@@ -140,6 +144,7 @@ class OfficeTests(unittest.TestCase):
             self.call("d", "start", routes=["04"], bus="12")
             self.change(1, 0, "Approve stop", confirmed=True)
             self.assertEqual(self.call("f", "state")["user"]["stop"], "Perumbakkam")
+            self.assertIsNone(self.call("f", "ride-pass")["stopFrom"])
             for i, day in enumerate([start, end], 1):
                 clock.return_value = now + i * 86400
                 state = self.call("f", "state")
@@ -148,10 +153,16 @@ class OfficeTests(unittest.TestCase):
                 self.assertEqual(
                     self.call("f", "prefs", prefs=state["prefs"])["user"]["route"], "07"
                 )
-                self.assertEqual(self.call("f", "ride-pass")["stop"], "Velachery")
+                card = self.call("f", "ride-pass")
+                self.assertEqual((card["route"], card["stop"]), ("07", "Velachery"))
+                self.assertEqual((card["stopFrom"], card["stopUntil"]), (start, end))
+                self.assertNotIn("Exam duty", str(card))
+                self.assertEqual(state["temporaryStop"]["since"], start)
                 self.assertEqual(self.call("s", "state")["user"]["stop"], "Perumbakkam")
             clock.return_value = now + 259200
             self.assertNotIn("temporaryStop", self.call("f", "state"))
+            card = self.call("f", "ride-pass")
+            self.assertEqual((card["route"], card["stopFrom"], card["stopUntil"]), ("04", None, None))
             self.assertEqual(self.call("f", "ride-pass")["stop"], "Perumbakkam")
 
     def test_stop_validation_and_rejection(self):
@@ -162,9 +173,14 @@ class OfficeTests(unittest.TestCase):
         with self.assertRaises(ride.Problem):
             self.call("d", "stop-options")
         fields = dict(
-            kind="Stop change", route="07", stop="Velachery", startDay=day, endDay=day
+            kind="Stop change", route="07", stop="Velachery", startDay=day, endDay=day,
+            details="Temporary relocation",
         )
         for bad in [
+            dict(details=""),
+            dict(details="  "),
+            dict(details=None),
+            dict(details="a" * 801),
             dict(route="04"),
             dict(stop="SJCE Campus"),
             dict(startDay="2000-01-01"),

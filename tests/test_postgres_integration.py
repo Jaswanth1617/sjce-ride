@@ -261,6 +261,7 @@ class LivePostgresTests(unittest.TestCase):
                 "report",
                 student,
                 kind="Stop change",
+                details="Temporary stay",
                 route="07",
                 stop="Velachery",
                 startDay=tomorrow,

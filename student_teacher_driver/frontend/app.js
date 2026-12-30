@@ -965,17 +965,17 @@ function rider() {
     );
     low.children[1].hidden = !T || !T.fresh;
     put($("h2", assigned), tamil ? localStop(U.stop) : U.stop);
-    if (tamil) {
-      put($("button", assigned), "மாற்றம் கோருக");
-      put($("div div span:last-child", assigned), "கல்லூரி ஒதுக்கிய நிறுத்தம்");
-    }
+    put($("button", assigned), riderTamil("Trip change", "பயண மாற்றம்"));
+    put($("div div span:last-child", assigned), D.temporaryStop
+      ? riderTamil("Temporary stop", "தற்காலிக நிறுத்தம்")
+      : riderTamil("Assigned by college", "கல்லூரி ஒதுக்கிய நிறுத்தம்"));
     put(
       $("h2+span", assigned),
       riderTamil("Route ", "வழித்தடம் ") +
         U.route +
         " • " +
         (dir === "college" ? riderTamil("Pickup", "ஏறும் இடம்") : riderTamil("Drop-off", "இறங்கும் இடம்")) +
-        (D.temporaryStop ? " · Until " + prettyDay(D.temporaryStop.until) : ""),
+        (D.temporaryStop ? riderTamil(" · Until "," · முடிவு ") + prettyDay(D.temporaryStop.until) : ""),
     );
     bind($("button", assigned), requestStop);
     put(
@@ -1241,7 +1241,7 @@ function rider() {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";
     $("main").innerHTML =
-      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">Request a stop change</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
+      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">Trip change</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
    <details class="panel"><summary>Can I change my stop?</summary><p class="small">Choose a stop and dates. After approval, your pickup and return stop change for those dates only. Your regular stop returns automatically.</p></details>
    <details class="panel"><summary>How do reminders work?</summary><p class="small">Open Reminders on Home. Choose when to hear alerts and test the sound. Keep the tab open unless background notifications are enabled.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>

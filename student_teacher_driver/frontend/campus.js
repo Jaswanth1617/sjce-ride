@@ -51,13 +51,15 @@ function passIdentity(p) {
     ["Bus number", p.bus || "Awaiting assignment"],
     ["Route", p.route || "Unassigned"],
     ["Boarding stop", p.stop || "Unassigned"],
-    ...(p.stopUntil ? [["Stop until", prettyDay(p.stopUntil)]] : []),
+
     ["Valid through", validity],
   ];
   return `<div class="ride-id">
     <div class="ride-id-top"><b>SJCE Ride</b><span class="${p.eligible ? "" : "pass-inactive"}">${esc(p.status)}</span></div>
     <div class="ride-name">${p.photo ? `<img alt="College portrait" src="data:image/jpeg;base64,${p.photo}">` : `<div class="letter">${esc(p.name[0])}</div>`}
     <div><h2>${esc(p.name)}</h2>${esc(p.id)} · ${p.role === "teacher" ? "Faculty" : "Student"}<br>${[p.department, p.batch].filter(Boolean).map(esc).join(" · ")}</div></div>
+    ${p.stopUntil ? `<div class="trip-window"><strong>${riderTamil("Temporary trip", "தற்காலிகப் பயணம்")}</strong>
+      <span>${esc(prettyDay(p.stopFrom))} – ${esc(prettyDay(p.stopUntil))} · IST</span></div>` : ""}
     <dl class="pass-fields">${fields.map(([label, value]) => `<div class="row"><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
     <div class="pass-clock"><span></span><time></time></div>
   </div>${p.eligible ? "" : '<p class="small">This pass is not valid for travel. Contact the transport office through Support.</p>'}${lateCard(p.late)}`;
@@ -86,6 +88,7 @@ async function showPass() {
         ...D.pass,
         bus: T?.bus || D.parking?.bus,
         late: D.late,
+        stopFrom: D.temporaryStop?.since,
         stopUntil: D.temporaryStop?.until,
         now: D.now,
         photo: pass.photo,
@@ -133,34 +136,42 @@ function stopProgress(report) {
 
 async function requestStop() {
   const { places, route, stop, day } = await api("stop-options");
-  places.sort(
-    (a, b) =>
-      a.stop.localeCompare(b.stop) ||
-      a.route.localeCompare(b.route, "en", { numeric: true }),
-  );
+  const routes = [...new Set(places.map(p => p.route))]
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   if (!places.length) {
     modal(
-      "Change stop",
+      "Trip change",
       "<p>No alternative stops are available. Contact the transport office through Support.</p>",
     );
     return;
   }
   modal(
-    "Change stop",
+    "Trip change",
     `<form class="stack" id="stop-request">
     <div class="panel mint small">Regular stop<br><b>${esc(stop)} · Route ${esc(route)}</b></div>
-    <label>New stop<select class="field" required name="place"><option value="">Choose a stop</option>${places.map((p, i) => `<option value="${i}">${esc(p.stop)} · Route ${esc(p.route)}</option>`).join("")}</select></label>
+    <label>New route<select class="field" required name="route"><option value="">Choose a route</option>${routes.map(id => `<option value="${esc(id)}">${riderTamil("Route ", "வழித்தடம் ")}${esc(id)}</option>`).join("")}</select></label>
+    <label>New stop<select class="field" required disabled name="place"><option value="">Choose a route first</option></select></label>
     <div class="ride-pair"><label>From<input required type="date" class="field" name="startDay" min="${day}" value="${day}"></label>
     <label>Through<input required type="date" class="field" name="endDay" min="${day}" value="${day}"></label></div>
     <p id="stop-duration" class="small" aria-live="polite"></p>
-    <label>Reason (optional)<textarea rows="2" class="field" maxlength="800" name="details" placeholder="Why do you need to change stops?"></textarea></label>
-    <p class="small">${practice ? "Practice account. This request stays in your test trip and cannot reach the office." : "The office must approve your request. Your regular stop returns automatically after the end date."}</p>
+    <label>Reason for trip change<textarea required rows="2" class="field" maxlength="800" name="details" placeholder="Why do you need to change stops?"></textarea></label>
+    <p class="small">${practice ? "Practice account. This request stays in your test trip and cannot reach the office." : "After approval, your pass, pickup and return will use this stop for the selected dates. Your regular stop returns automatically."}</p>
     <p role="alert" class="small"></p>
     <button type="submit" class="action dark">${practice ? "Save test request" : "Send request"}</button>
   </form>`,
   );
   const form = $("#stop-request"),
-    { place, startDay, endDay, details } = form.elements;
+    { route: routeField, place, startDay, endDay, details } = form.elements;
+  routeField.onchange = () => {
+    place.disabled = !routeField.value;
+    place.replaceChildren(new Option(place.disabled ? "Choose a route first" : "Choose a stop", ""));
+    places.forEach((p, index) => {
+      if (p.route === routeField.value)
+        place.add(new Option(localStop(p.stop), String(index)));
+    });
+    translatePanel(form);
+  };
+  details.oninput = () => details.setCustomValidity("");
   const duration = () => {
     endDay.min = startDay.value || day;
     const days = (endDay.valueAsNumber - startDay.valueAsNumber) / 86400000 + 1;
@@ -182,7 +193,12 @@ async function requestStop() {
     e.preventDefault();
     const submit = $("button", form),
       selected = places[place.value];
-    if (!selected || submit.disabled) return;
+    if (!selected || selected.route !== routeField.value || submit.disabled) return;
+    if (!details.value.trim()) {
+      details.setCustomValidity(riderTamil("Enter a reason.", "காரணத்தை உள்ளிடவும்."));
+      details.reportValidity();
+      return;
+    }
     submit.disabled = true;
     try {
       const result = await api("report", {
@@ -191,7 +207,7 @@ async function requestStop() {
         stop: selected.stop,
         startDay: startDay.value,
         endDay: endDay.value,
-        details: details.value,
+        details: details.value.trim(),
       });
       if (form.isConnected && dlg.open)
         modal(
@@ -201,7 +217,7 @@ async function requestStop() {
         );
       guard(() => update());
     } catch (error) {
-      put($('[role="alert"]', form), error.message);
+      put($('[role="alert"]', form), appLang() === "ta" ? tamilText(error.message) : error.message);
       submit.disabled = false;
     }
   };

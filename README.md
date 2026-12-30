@@ -23,7 +23,7 @@ The links above open production. This branch has a separate preview. Use synthet
 - **Monthly report** and its CSV include measured punctuality, route delays, missed pickups, crowding reports, first emergency response time and estimated daily utilisation. Capacity comes from current plans. Walk-on riders without a confirmed boarding are excluded.
 - Choose Tamil on registration or from Profile. Operator-written notices and unlisted place names retain their original spelling. Voice playback depends on the device.
 
-For a temporary stop change, choose **Request change** on Home, select a listed location and set the dates. A super administrator reviews the request in **Queries & Complaints**. Both trips use the approved stop through the last selected date (IST), then the regular stop returns automatically. Use enrolled accounts in the same workspace for this flow. Practice trips are isolated from the office.
+For a temporary stop change, open **Trip change** on Home or Support, choose a route and a stop on that route, set the inclusive dates and enter a reason. A super administrator reviews the dates, destination and reason in **Queries & Complaints**. The bus pass shows the approved route, stop and date range during the change. The reason stays off the pass. Both trips use the approved stop through the last selected date (IST), then the regular stop returns automatically. Use enrolled accounts in the same workspace for this flow. Practice trips are isolated from the office.
 
 The two portals share [campus rules](student_teacher_driver/campus.py). New tables are created at startup in SQLite and PostgreSQL. Take a backup before upgrading a real database. Preview office and practice data have separate Bus 2.0 storage paths.
 
