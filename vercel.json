@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "mkdir -p public && cp -R student_teacher_driver/frontend/. public/ && cp -R shared/assets public/ && cp admin_portal/frontend/admin.js admin_portal/frontend/admin.css public/ && cp admin_portal/frontend/admin.html public/views/ && cp public/views/login.html public/index.html",
+  "buildCommand": "a=admin_portal/frontend && mkdir -p public && cp -R student_teacher_driver/frontend/. public/ && cp -R shared/assets public/ && cp $a/admin.js $a/admin.css public/ && cp $a/admin.html public/views/ && cp public/views/login.html public/index.html",
   "outputDirectory": "public",
   "functions": {
     "api/index.py": {
