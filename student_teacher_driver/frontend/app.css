@@ -217,21 +217,57 @@ dialog h2,
 .mapwrap .leaflet-container {
   height: 100%;
   width: 100%;
-  background-color: #eaf1ee;
+  background-color: #f3f1ec;
   background-image:
     linear-gradient(91deg, transparent 48%, #ffffffd9 48% 52%, transparent 52%),
     linear-gradient(transparent 48%, #ffffffd9 48% 52%, transparent 52%);
   background-size: 105px 96px;
 }
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+  line-height: 1.25;
+}
+.leaflet-container .leaflet-bottom .map-mode-btn {
+  margin-bottom: 38px;
+}
+.map-mode-btn {
+  background: #fffffffa;
+  color: #202124;
+  border: 1px solid #0000001f;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font:
+    600 11px Inter,
+    sans-serif;
+  box-shadow: 0 2px 6px #00000033;
+  cursor: pointer;
+}
+.map-mode-btn:hover {
+  background: #f1f3f4;
+}
+.route-arrow {
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+.route-arrow svg {
+  display: block;
+  filter: drop-shadow(0 0 1px #0d47a1aa);
+}
 .leaflet-tooltip {
   font: 600 11px Inter;
-  border: none;
+  border: 1px solid #00000012;
   border-radius: 12px;
   padding: 4px 9px;
+  color: #202124;
+  background: #fffffffa;
+  box-shadow: 0 2px 6px #20212426;
 }
 .leaflet-tooltip.mine {
-  background: #ffda51;
-  color: #142f26;
+  background: #fbbc04;
+  color: #202124;
+  border-color: #b0600044;
+  font-weight: 700;
 }
 .busicon {
   background: #ffcc30;
@@ -362,7 +398,7 @@ dialog h2,
 
 #tiles {
   position: absolute;
-  bottom: 20px;
+  top: 56px;
   left: 12px;
   font-size: 12px;
   min-height: 32px;
@@ -626,5 +662,194 @@ dialog .stack {
   }
   [data-page="live"] #ride-view main {
     gap: 10px;
+  }
+}
+
+/* Compact campus controls, using the same surfaces as the trip cards. */
+.ride-nav {
+  position: fixed;
+  inset: auto 0 0;
+  max-width: 448px;
+  margin: auto;
+  background: #fff;
+  border-top: 1px solid #d9e2db;
+  padding: 8px 14px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.ride-nav a {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 6px 1px;
+  border-radius: 14px;
+  color: #53615e;
+  font: 600 12px Inter;
+  text-decoration: none;
+}
+.ride-nav [aria-current] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.ride-nav a:focus-visible,
+.ride-tools button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.ride-nav .material-symbols-outlined,
+.ride-tools .material-symbols-outlined {
+  line-height: 24px;
+}
+[data-page="support"] main {
+  padding-bottom: 105px;
+}
+.ride-tools,
+.ride-pair {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ride-tools button,
+.ride-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.ride-tools button {
+  padding: 10px 12px;
+  border-radius: 16px;
+  box-shadow: 0 3px 0 #123c3209;
+  font-size: 13px;
+}
+.ride-tools button span {
+  background: var(--tint);
+  padding: 6px;
+  border-radius: 12px;
+}
+.ride-tools button:nth-child(2) span,
+.ride-tools button:nth-child(3) span {
+  background: #fff1c6;
+}
+.ride-note {
+  background: var(--tint);
+  border-radius: 15px;
+  padding: 12px 14px;
+  font: 600 13px/1.45 Inter;
+  color: var(--accent);
+}
+#route-timeline {
+  scroll-margin-top: 90px;
+}
+.ride-id {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 20px;
+  background: #123c32;
+  color: #fff;
+  font: 500 13px/1.5 Inter;
+  box-shadow: 0 7px 17px #123c321a;
+  overflow-wrap: anywhere;
+}
+.ride-id-top,
+.ride-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ride-id-top {
+  justify-content: space-between;
+  font-family: "Space Grotesk", sans-serif;
+}
+.ride-id-top span {
+  padding: 4px 10px;
+  border-radius: 24px;
+  background: #ffcf44;
+  color: #123c32;
+}
+.ride-id h2 {
+  color: white;
+}
+.ride-id .small {
+  color: #deeee5;
+}
+.ride-name img,
+.ride-name .letter {
+  width: 60px;
+  height: 68px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border-radius: 14px;
+  color: #123c32;
+}
+.ride-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.ride-qr canvas {
+  max-width: 100%;
+  image-rendering: pixelated;
+}
+.ride-qr b {
+  font: 700 17px monospace;
+  letter-spacing: 1px;
+}
+#bay-map {
+  height: 260px;
+  border-radius: 16px;
+  isolation: isolate;
+}
+#ride-settings label {
+  font: 600 14px Inter;
+}
+#ride-settings input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+#ride-settings .row {
+  gap: 3px;
+}
+#ride-settings [data-day] {
+  flex: 1;
+  padding: 4px 0;
+  min-width: 0;
+  font-size: 11px;
+}
+#ride-settings [aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+#hold-ready {
+  color: #123c32;
+  background: white;
+}
+#journey-note[hidden] {
+  display: none;
+}
+#pickup-confirmed-card > div:nth-child(2) {
+  display: grid;
+  gap: 5px;
+  justify-content: start;
+  text-align: left;
+}
+#pickup-confirmed-card > button {
+  border-radius: 16px;
+  min-height: 46px;
+}
+.ride-tools button {
+  min-width: 0;
+}
+@media (max-width: 360px) {
+  .ride-tools button {
+    padding: 9px 7px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ride-tools button span {
+    padding: 3px;
   }
 }

@@ -12,11 +12,12 @@ const url = (k) =>
   (k.includes("#") ? "#" + k.split("#")[1] : "");
 const go = (k) => location.assign(url(k));
 const esc = (x) =>
-  String(x)
+  String(x ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 const fmt = (t) =>
   new Date(t * 1000).toLocaleTimeString("en-IN", {
     hour: "numeric",
@@ -83,32 +84,67 @@ async function guard(fn) {
 async function api(action, data = {}) {
   let res;
   try {
-    res = await fetch("/api/" + action, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + (store.token || ""),
-      },
-      body: JSON.stringify({ direction: dir, ...data }),
-      signal: AbortSignal.timeout(28000),
-    });
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + (store.token || ""),
+    };
+    const payload = { direction: dir, ...data };
+    res = window.rideNative
+      ? await window.rideNative.post(action, headers, payload)
+      : await fetch("/api/" + action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers,
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(15000),
+        });
   } catch {
     throw Error("Server unavailable. Check the connection and try again.");
   }
-  const result = await res.json();
+  let result = {};
+  const mime = res.headers.get("Content-Type") || "";
+  if (mime.includes("application/json")) {
+    try {
+      result = await res.json();
+    } catch {
+      result = {};
+    }
+  }
   if (!res.ok) {
     if (res.status === 401 && page !== "login") {
+      stopGpsWatch();
       store.clear();
       location.replace("/");
     }
-    throw Error(result.error || "Please try again.");
+    throw Error(
+      typeof result.error === "string" ? result.error : "Please try again.",
+    );
   }
   return result;
 }
+function stopGpsWatch() {
+  if (typeof gpsWatch !== "undefined" && gpsWatch !== null) {
+    if (window.rideNative) {
+      const handle = gpsWatch;
+      Promise.resolve(handle)
+        .then((id) => window.rideNative.stop(id))
+        .catch(() => toast("Check GPS permissions."));
+    } else navigator.geolocation?.clearWatch(gpsWatch);
+    gpsWatch = null;
+  }
+}
+window.addEventListener("pagehide", stopGpsWatch);
 async function signout() {
-  await api("logout");
-  store.clear();
-  location.replace("/");
+  try {
+    if (store.token) await api("logout");
+  } catch {
+    // Still wipe client state even if the session was already revoked or offline.
+  } finally {
+    stopGpsWatch();
+    window.speechSynthesis?.cancel?.();
+    store.clear();
+    location.replace("/");
+  }
 }
 async function login() {
   const config = await api("config");
@@ -136,7 +172,7 @@ async function login() {
   };
   const footer = $("footer");
   footer.style.flexWrap = "wrap";
-  footer.innerHTML = `<a class="pill" href="/admin">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.innerHTML = `<a class="pill" href="${window.rideNative?.office || "/admin"}">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -279,9 +315,10 @@ function onboarding() {
     );
     const bs = all("main button");
     function select(i) {
-      localStorage.lang = i ? "ta" : "en";
+      localStorage.lang = LANG_ORDER[i] || "en";
       bs.forEach((b, j) => {
         b.style.background = i === j ? "#ddf5e9" : "white";
+        b.setAttribute("aria-checked", i === j ? "true" : "false");
         put(
           b.lastElementChild,
           i === j ? "check_circle" : "radio_button_unchecked",
@@ -289,7 +326,7 @@ function onboarding() {
       });
     }
     bs.forEach((b, i) => bind(b, () => select(i)));
-    select(+(localStorage.lang === "ta"));
+    select(Math.max(0, LANG_ORDER.indexOf(appLang())));
     $("header a").href = "/";
     $("footer a").href = url("gps");
   } else {
@@ -332,12 +369,196 @@ function chime() {
   osc.start();
   osc.stop(audioCtx.currentTime + 0.55);
 }
+const LANG_ORDER = ["en", "ta", "hi"];
+const LANG_META = {
+  en: { name: "English", code: "en-IN", nextLabel: "தமிழ்" },
+  ta: { name: "தமிழ்", code: "ta-IN", nextLabel: "हिन्दी" },
+  hi: { name: "हिन्दी", code: "hi-IN", nextLabel: "English" },
+};
+const appLang = () =>
+  LANG_ORDER.includes(localStorage.lang) ? localStorage.lang : "en";
+const trLang = (en, ta, hi, lang = appLang()) =>
+  lang === "ta" ? ta : lang === "hi" ? (hi ?? en) : en;
+const nextAppLang = () =>
+  LANG_ORDER[(LANG_ORDER.indexOf(appLang()) + 1) % LANG_ORDER.length];
+const voiceEnabledMsg = (lang = appLang()) =>
+  trLang(
+    "Voice alerts enabled",
+    "குரல் அறிவிப்பு இயக்கப்பட்டது",
+    "आवाज़ अलर्ट चालू कर दिया गया है।",
+    lang,
+  );
+function cycleLanguage(announce = false) {
+  const next = nextAppLang();
+  localStorage.lang = next;
+  if (announce && localStorage.voice !== "off")
+    speak(
+      trLang(
+        "Voice alerts switched to English.",
+        "குரல் அறிவிப்பு தமிழுக்கு மாற்றப்பட்டது.",
+        "आवाज़ अलर्ट हिन्दी में बदल दिया गया है।",
+        next,
+      ),
+    );
+  render();
+}
+const STOP_LOCAL = {
+  ta: {
+    Tambaram: "தாம்பரம்",
+    Medavakkam: "மேடவாக்கம்",
+    Perumbakkam: "பெரும்பாக்கம்",
+    Sholinganallur: "சோழிங்கநல்லூர்",
+    Velachery: "வேளச்சேரி",
+    Pallikaranai: "பள்ளிக்கரணை",
+    Sithalapakkam: "சித்தலப்பாக்கம்",
+    "SJCE Campus": "எஸ்.ஜே.சி.இ வளாகம்",
+  },
+  hi: {
+    Tambaram: "तांबरम",
+    Medavakkam: "मेडवाक्कम",
+    Perumbakkam: "पेरुम्बाक्कम",
+    Sholinganallur: "शोलिंगनल्लूर",
+    Velachery: "वेलाचेरी",
+    Pallikaranai: "पल्लीकरणई",
+    Sithalapakkam: "सित्तलपाक्कम",
+    "SJCE Campus": "एस.जे.सी.ई परिसर",
+  },
+};
+const localStop = (stop, lang = appLang()) => STOP_LOCAL[lang]?.[stop] || stop;
+const waitText = (n, atStop, lang = appLang()) => {
+  if (lang === "ta")
+    return atStop
+      ? n === 1
+        ? "ஒரு பயணி ஏறுவதற்காக காத்திருக்கவும்."
+        : n + " பயணிகள் ஏறுவதற்காக காத்திருக்கின்றனர். தயவுசெய்து காத்திருக்கவும்."
+      : n === 1
+        ? "ஒரு பயணி காத்திருக்கிறார்."
+        : n + " பயணிகள் காத்திருக்கின்றனர்.";
+  if (lang === "hi")
+    return atStop
+      ? n === 1
+        ? "कृपया एक यात्री के चढ़ने तक इंतजार करें।"
+        : "कृपया " + n + " यात्रियों के चढ़ने तक इंतजार करें।"
+      : n === 1
+        ? "एक यात्री इंतजार कर रहा है।"
+        : n + " यात्री इंतजार कर रहे हैं।";
+  return atStop
+    ? "Wait for " + n + " passenger" + (n === 1 ? "." : "s.")
+    : n + " passenger" + (n === 1 ? "" : "s") + " waiting.";
+};
+function driverAlertSpeech(body) {
+  const lang = appLang();
+  if (lang === "en") return body;
+  const req = body.match(/^Wait at (.+?) • (\d+) requested pickup\.$/);
+  if (req) {
+    const stop = localStop(req[1], lang),
+      n = Number(req[2]);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் " + waitText(n, false, "ta"),
+      stop + " स्टॉप पर " + waitText(n, false, "hi"),
+      lang,
+    );
+  }
+  const arr = body.match(/^Wait at (.+?) for (\d+) passengers?\.$/);
+  if (arr) {
+    const stop = localStop(arr[1], lang),
+      n = Number(arr[2]);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தை அடைந்துவிட்டோம். " + waitText(n, true, "ta"),
+      "हम " + stop + " स्टॉप पर पहुंच गए हैं। " + waitText(n, true, "hi"),
+      lang,
+    );
+  }
+  const none = body.match(/^(.+?) • No pending pickups\.$/);
+  if (none) {
+    const stop = localStop(none[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் இப்போது காத்திருக்கும் பயணிகள் இல்லை.",
+      stop + " स्टॉप पर अभी कोई यात्री इंतजार नहीं कर रहा है।",
+      lang,
+    );
+  }
+  const boarded = body.match(/^(.+?) • Boarding confirmed$/);
+  if (boarded) {
+    const stop = localStop(boarded[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்தில் பயணிகள் அனைவரும் ஏறிவிட்டனர்.",
+      stop + " स्टॉप पर सभी यात्री चढ़ गए हैं।",
+      lang,
+    );
+  }
+  const departed = body.match(/^(.+?) • Departed$/);
+  if (departed) {
+    const stop = localStop(departed[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்திலிருந்து புறப்படுகிறோம்.",
+      stop + " स्टॉप से प्रस्थान कर रहे हैं।",
+      lang,
+    );
+  }
+  const skipped = body.match(/^(.+?) • Skipped • /);
+  if (skipped) {
+    const stop = localStop(skipped[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தம் தவிர்க்கப்பட்டது.",
+      stop + " स्टॉप छोड़ा गया।",
+      lang,
+    );
+  }
+  const closed = body.match(/^Pickup window closed at (.+?)\.$/);
+  if (closed) {
+    const stop = localStop(closed[1], lang);
+    return trLang(
+      body,
+      stop + " நிறுத்தத்திற்கான காத்திருப்பு நேரம் முடிந்தது.",
+      stop + " स्टॉप पर इंतजार का समय समाप्त हो गया है।",
+      lang,
+    );
+  }
+  return body;
+}
+function pickSpeechVoice(langCode) {
+  const synth = window.speechSynthesis;
+  if (!synth?.getVoices) return null;
+  const voices = synth.getVoices();
+  if (!voices.length) return null;
+  const target = langCode.toLowerCase();
+  const prefix = target.split("-")[0];
+  const score = (v) => {
+    const vl = (v.lang || "").toLowerCase();
+    const exact = vl === target ? 4 : vl.startsWith(prefix) ? 2 : 0;
+    if (!exact) return 0;
+    return exact + (v.localService ? 1 : 0) + (v.default ? 0.5 : 0);
+  };
+  return (
+    voices
+      .map((v) => [score(v), v])
+      .filter(([s]) => s > 0)
+      .sort((a, b) => b[0] - a[0])[0]?.[1] || null
+  );
+}
+if (window.speechSynthesis?.addEventListener) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.addEventListener("voiceschanged", () =>
+    window.speechSynthesis.getVoices(),
+  );
+}
 function speak(text) {
   if (!window.speechSynthesis) return;
-  const voice = new SpeechSynthesisUtterance(text);
-  voice.lang = localStorage.lang === "ta" ? "ta-IN" : "en-IN";
+  const targetLang = LANG_META[appLang()].code;
+  const utterance = new SpeechSynthesisUtterance(text);
+  const chosen = pickSpeechVoice(targetLang);
+  if (chosen) utterance.voice = chosen;
+  utterance.lang = chosen?.lang || targetLang;
+  if (targetLang !== "en-IN") utterance.rate = 0.95;
   speechSynthesis.cancel();
-  speechSynthesis.speak(voice);
+  speechSynthesis.speak(utterance);
 }
 function notifications() {
   const html = D.messages
@@ -372,7 +593,7 @@ function handleMessages() {
         alert.kind === "pickup" &&
         localStorage.voice !== "off"
       )
-        speak(alert.body);
+        speak(driverAlertSpeech(alert.body));
     }
     store.last = newest;
   }
@@ -443,8 +664,10 @@ function report() {
 
 let map,
   routeLayer,
+  roadStops,
   marker,
   routeKey = "",
+  boardingAnnouncement = null,
   bounds,
   path,
   ready = false;
@@ -461,19 +684,11 @@ function draw(host, stops, padding = [35, 54]) {
     div.innerHTML = "<div></div>";
     host.prepend(div);
     map = L.map(div.firstChild, {
-      attributionControl: false,
       zoomControl: false,
       scrollWheelZoom: false,
       zoomSnap: 0.1,
     });
-    if (D.tiles || localStorage.mapTiles === "yes") {
-      L.control.attribution({ prefix: false }).addTo(map);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-    }
+    RideMap.addBasemap(map, RideMap.streetsEnabled(D.tiles));
     if (U.role !== "driver" && localStorage.locate === "1")
       navigator.geolocation?.getCurrentPosition((p) =>
         L.circleMarker([p.coords.latitude, p.coords.longitude], {
@@ -489,23 +704,31 @@ function draw(host, stops, padding = [35, 54]) {
     host.insertAdjacentHTML(
       "beforeend",
       button(
-        localStorage.mapTiles === "yes" ? "Route only" : "Street map",
+        RideMap.streetsEnabled(D.tiles) ? "Local map" : "Online map",
         "pill maptype",
       ),
     );
     const tiles = $(".maptype");
     tiles.id = "tiles";
-    tiles.hidden = D.tiles;
     bind(tiles, () => {
-      localStorage.mapTiles = localStorage.mapTiles === "yes" ? "no" : "yes";
+      localStorage.mapTiles = RideMap.streetsEnabled(D.tiles) ? "no" : "yes";
       location.reload();
     });
   }
   const pts = stops.map((s) => D.points[s]);
-  if (routeKey !== stops.join("|")) {
-    routeKey = stops.join("|");
+  const key = JSON.stringify([stops, pts]);
+  if (routeKey !== key) {
+    routeKey = key;
     routeLayer.clearLayers();
-    bounds = L.latLngBounds(pts);
+    const road = RideMap.drawRoad(
+      routeLayer,
+      pts,
+      U.role === "driver" ? "#1967d2" : "#1a73e8",
+      6,
+      { borderColor: U.role === "driver" ? "#0d47a1" : "#174ea6" },
+    );
+    roadStops = road.stops;
+    bounds = L.latLngBounds([...road.line, ...roadStops]);
     map.fitBounds(bounds, {
       padding,
       maxZoom: 15,
@@ -514,27 +737,29 @@ function draw(host, stops, padding = [35, 54]) {
         ? { paddingTopLeft: [42, 180], paddingBottomRight: [42, 95] }
         : {}),
     });
-    L.polyline(pts, { color: "white", weight: 10 }).addTo(routeLayer);
-    L.polyline(pts, {
-      color: U.role === "driver" ? "#193666" : "#123c32",
-      weight: 5,
-      lineJoin: "round",
-    }).addTo(routeLayer);
-    pts.forEach((p, i) => {
+    road.stops.forEach((p, i) => {
       const mine = stops[i] === U.stop,
-        selected = mine || i === 0 || i === pts.length - 1;
+        origin = i === 0,
+        dest = i === pts.length - 1,
+        selected = mine || origin || dest;
       L.circleMarker(p, {
-        radius: mine ? 9 : 6,
-        fillColor: mine ? "#ffda51" : "white",
+        radius: mine ? 9 : dest ? 8 : origin ? 7 : 5.5,
+        fillColor: mine ? "#fbbc04" : dest ? "#ea4335" : "#ffffff",
         fillOpacity: 1,
-        color: "#123c32",
-        weight: 3,
+        color: mine
+          ? "#202124"
+          : dest
+            ? "#ffffff"
+            : origin
+              ? "#188038"
+              : "#174ea6",
+        weight: dest ? 2.5 : 3,
       })
         .addTo(routeLayer)
         .bindTooltip(esc(stops[i]), {
           permanent: selected,
-          direction: i === 0 ? "bottom" : "top",
-          offset: [0, i === 0 ? 8 : -8],
+          direction: origin ? "bottom" : "top",
+          offset: [0, origin ? 8 : -8],
           className: mine ? "mine" : "",
         });
     });
@@ -542,9 +767,12 @@ function draw(host, stops, padding = [35, 54]) {
   if (T && !["ended", "complete"].includes(T.phase)) {
     const pos = T.gps
       ? [T.lat, T.lon]
-      : pts[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
+      : roadStops[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
     if (T.fresh && (!marker || !map.getBounds().contains(pos)))
-      map.fitBounds(L.latLngBounds([...pts, pos]), { padding, animate: false });
+      map.fitBounds(
+        L.latLngBounds([bounds.getSouthWest(), bounds.getNorthEast(), pos]),
+        { padding, animate: false },
+      );
     if (!marker)
       marker = L.marker(pos, {
         icon: L.divIcon({
@@ -565,11 +793,7 @@ function center() {
   else map.fitBounds(bounds, { padding: [36, 55] });
 }
 function nav() {
-  all("nav a").forEach(
-    (el, i) =>
-      (el.href = url(["home", "home#route-timeline", "alarm", "profile"][i])),
-  );
-  if ($("nav")) $("nav").setAttribute("aria-label", "Navigation");
+  rideNav();
   if (["home", "hold"].includes(page)) {
     const hdr = $("header");
     bell($("button", hdr));
@@ -595,11 +819,14 @@ function rider() {
     n = T ? j - T.idx : null,
     bus = T ? "Bus " + T.bus : "Route " + U.route,
     eta = T?.eta[j];
+  const pickupIndex = path.indexOf(D.boarding);
+  const remaining = T ? pickupIndex - T.idx : null;
   const closed =
-    T &&
-    (n < 0 ||
-      ["ended", "complete"].includes(T.phase) ||
-      (!n && T.phase === "waiting"));
+    D.service.closed ||
+    (T &&
+      (remaining < 0 ||
+        ["ended", "complete"].includes(T.phase) ||
+        (!remaining && T.phase === "waiting")));
   const status = D.hold?.status,
     held = status === "waiting",
     disabled = closed || T?.capacity === "Full";
@@ -631,7 +858,7 @@ function rider() {
       : T?.phase === "ended"
         ? "Ended " + fmt(T.ended)
         : "Slot " + D.slots[dir];
-  const pickup = (status) => update("pickup", { status, stop: U.stop });
+  const pickup = (status) => update("pickup", { status, stop: D.boarding });
   const pref = D.prefs,
     save = () => update("prefs", { prefs: pref });
   if (page === "home") {
@@ -672,24 +899,37 @@ function rider() {
     const [summary, assigned, , timeline] = all("main>section");
     const info = summary.children[0],
       low = summary.children[1];
+    $("img", info).alt = bus;
     put($("h1", info), bus);
     put(
       $("h1+span", info),
       dir === "college" ? "Morning Route" : "Evening Route",
     );
     const right = info.lastElementChild.children;
-    put(right[0], T ? "Estimated arrival" : "Scheduled start");
-    put(right[1], T ? result : D.slots[dir]);
-    put(right[2], away);
+    put(
+      right[0],
+      T
+        ? T.fresh
+          ? "Estimated arrival"
+          : "Route estimate"
+        : "Scheduled start",
+    );
+    put(right[1], D.service.closed ? "—" : T ? result : D.slots[dir]);
+    put(right[2], D.service.closed ? "No service" : away);
     put(low.children[0].lastElementChild, U.stop);
-    put(low.children[1].lastElementChild, T ? time : D.slots[dir]);
+    put(
+      low.children[1].lastElementChild,
+      D.service.closed ? "—" : T ? time : D.slots[dir],
+    );
     put(
       low.lastElementChild.lastElementChild,
-      T && ["complete", "ended"].includes(T.phase)
-        ? "Finished"
-        : T?.capacity === "Not reported"
-          ? "In service"
-          : T?.capacity || "Scheduled",
+      D.service.closed
+        ? "Closed"
+        : T && ["complete", "ended"].includes(T.phase)
+          ? "Finished"
+          : T?.capacity === "Not reported"
+            ? "In service"
+            : T?.capacity || "Scheduled",
     );
     put($("h2", assigned), U.stop);
     put(
@@ -703,7 +943,11 @@ function rider() {
         ? status === "boarded"
           ? "Boarded"
           : closed
-            ? away
+            ? D.service.closed
+              ? "No service today"
+              : dir === "home"
+                ? "Boarding closed"
+                : away
             : "Bus full"
         : label,
     );
@@ -717,7 +961,9 @@ function rider() {
           ? closed
             ? "Pickup closed"
             : "Bus full"
-          : "Confirm attendance at your assigned stop.",
+          : dir === "home"
+            ? "Confirm boarding on campus for your journey home."
+            : "Confirm attendance at your assigned stop.",
     );
     timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} journey</h2><div>${path
       .map((s, i) => {
@@ -726,6 +972,7 @@ function rider() {
         return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? "Your stop" : i === path.length - 1 ? "Destination" : "Scheduled"}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
       })
       .join("")}</div>`;
+    homeTools(held);
     if (!ready && location.hash)
       setTimeout(() => timeline.scrollIntoView(), 100);
   } else if (page === "hold") {
@@ -733,18 +980,18 @@ function rider() {
       main = $("#pickup-default-card");
     main.hidden = held;
     card.hidden = !held;
-    $("#proximity-banner").hidden = !T || n !== 2;
+    $("#proximity-banner").hidden = dir === "home" || !T || n !== 2;
     put(
       $("#proximity-banner div span:last-child"),
       bus + " is two stops away.",
     );
     put(
       $("p", main),
-      U.stop +
+      D.boarding +
         " • " +
         (status === "skipped" ? "Not travelling" : "Are you travelling today?"),
     );
-    const here = !!(held && T && n === 0 && T.phase === "waiting");
+    const here = !!(held && T && remaining === 0 && T.phase === "waiting");
     put($("h2", card), here ? "Your bus is here" : "Pickup requested");
     if (!$("#boarded"))
       card.insertAdjacentHTML(
@@ -762,8 +1009,18 @@ function rider() {
         ? "Added to your driver’s stop list."
         : "Saved for the driver who starts this trip.",
     );
-    card.children[1].innerHTML = `<b>${esc(U.stop)} • ${bus}</b><div class="small">Request order #${D.hold?.position} · A seat is not guaranteed.</div>`;
+    card.children[1].innerHTML = `<b>${esc(D.boarding)} • ${esc(bus)}</b><div class="small">Request order #${D.hold?.position} · A seat is not guaranteed.</div>`;
     bind($("button", card), () => pickup("cancelled"));
+    if (!$("#hold-ready"))
+      card.insertAdjacentHTML(
+        "beforeend",
+        '<button class="action" id="hold-ready"></button>',
+      );
+    const check = $("#hold-ready");
+    check.hidden = here;
+    check.disabled = !!D.checkin;
+    put(check, D.checkin ? "Checked in" : "I’m at the boarding point");
+    bind(check, checkIn);
     const b = $("#hold-place-btn");
     b.disabled = !!disabled;
     put(
@@ -772,7 +1029,9 @@ function rider() {
         ? closed
           ? "Pickup closed"
           : "Bus is full"
-        : "Press and hold to confirm your pickup.",
+        : dir === "home"
+          ? "Press and hold to board at campus."
+          : "Press and hold to confirm your pickup.",
     );
     $("#not-travelling-btn").disabled = !!closed;
     bind($("#not-travelling-btn"), async () => {
@@ -817,7 +1076,7 @@ function rider() {
       $('section[aria-label^="Stay"] p'),
       "Choose a stop or time reminder for your trip.",
     );
-    $("main a").href = url("alarm#settings");
+    bind($("main a"), reminderSettings);
   } else if (page === "alarm") {
     put($("h1+span"), bus);
     put($("#view-alarm section div span:last-child"), away);
@@ -919,13 +1178,24 @@ function rider() {
       "FAQs, reports & stop changes",
     );
     bind(all("a", links)[1], signout);
+    stats.insertAdjacentHTML(
+      "beforeend",
+      '<div class="ride-pair"><button class="pill" id="profile-pass">Bus pass</button><button class="pill" id="profile-tools">' +
+        (U.role === "teacher" ? "Verify a pass" : "Reminders") +
+        "</button></div>",
+    );
+    bind($("#profile-pass"), showPass);
+    bind(
+      $("#profile-tools"),
+      U.role === "teacher" ? verifyPass : reminderSettings,
+    );
   } else if (page === "support") {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";
     $("main").innerHTML =
       `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2>${button("Report an issue or request a stop change", "action dark")}</div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
    <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
-   <details class="panel"><summary>How do reminders work?</summary><p class="small">Select thresholds in Reminders, test the sound and keep this tab open.</p></details>
+   <details class="panel"><summary>How do reminders work?</summary><p class="small">Open Reminders on Home. Choose when to hear alerts and test the sound. Keep the tab open unless background notifications are enabled.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
    <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
     bind($("main button"), report);
@@ -952,12 +1222,22 @@ function selectPath() {
   );
   return dir === "home" ? path.reverse() : path;
 }
-function startTrip() {
-  return update("start", { bus: busNo, routes: selected });
+async function startTrip() {
+  store.sharing = window.rideNative ? "off" : "on";
+  try {
+    return await update("start", { bus: busNo, routes: selected });
+  } catch (err) {
+    store.sharing = "off";
+    throw err;
+  }
 }
 function drivers() {
-  const ta = localStorage.lang === "ta",
-    tr = (en, tamil) => (ta ? tamil : en);
+  const lang = appLang(),
+    tr = (en, tamil, hindi) => trLang(en, tamil, hindi, lang);
+  if (page === "live" && (!T || T.phase === "complete")) {
+    stopGpsWatch();
+    store.sharing = "off";
+  }
   if (T && page !== (T.phase === "complete" ? "end" : "live"))
     return location.replace(url(T.phase === "complete" ? "end" : "live"));
   if (!T && ["end", "live"].includes(page))
@@ -965,18 +1245,24 @@ function drivers() {
   if (!D.buses[busNo]) busNo = Object.keys(D.buses)[0];
   const keys = Object.keys(D.routes).sort();
   if (!selected.length || !selected.every((x) => keys.includes(x)))
-    selected = [keys.find((k) => !D.taken.includes(k)) || keys[0]];
+    selected = [
+      D.plans?.find(
+        (p) =>
+          p.bus === busNo &&
+          keys.includes(p.route) &&
+          !D.taken.includes(p.route),
+      )?.route ||
+        keys.find((k) => !D.taken.includes(k)) ||
+        keys[0],
+    ];
   const stops = selectPath(),
-    busy = selected.some((x) => D.taken.includes(x));
+    busy = D.service.closed || selected.some((x) => D.taken.includes(x));
   const requested = D.requests.filter((r) => selected.includes(r.route));
   if (page === "driver") {
-    put($("#greeting-text"), tr("Hello, ", "வணக்கம், ") + U.name);
+    put($("#greeting-text"), tr("Hello, ", "வணக்கம், ", "नमस्ते, ") + U.name);
     $("header img").src = "/assets/898418.png";
-    bind($("header button"), () => {
-      localStorage.lang = ta ? "en" : "ta";
-      render();
-    });
-    put($("#home-lang-badge"), ta ? "English" : "தமிழ்");
+    bind($("header button"), () => cycleLanguage(true));
+    put($("#home-lang-badge"), LANG_META[lang].nextLabel);
     bell(all("header button")[1]);
     put($("#active-bus-no"), "BUS NO. " + busNo);
     put($("#active-bus-plate"), D.buses[busNo]);
@@ -993,6 +1279,8 @@ function drivers() {
         Object.keys(D.buses).map((k) => "Bus " + k + " • " + D.buses[k]),
         (_, i) => {
           store.bus = busNo = Object.keys(D.buses)[i];
+          selected = [];
+          store.routes = "[]";
           render();
         },
       ),
@@ -1020,7 +1308,10 @@ function drivers() {
       $("h2", preview),
       "Route " + selected.join(" + ") + " • " + stops[0] + " → " + stops.at(-1),
     );
-    put(preview.firstElementChild.lastElementChild, D.slots[dir]);
+    put(
+      preview.firstElementChild.lastElementChild,
+      D.service.closed ? "No service" : D.slots[dir],
+    );
     const previewMap = preview.children[1];
     if (!ready) {
       previewMap.innerHTML = "";
@@ -1036,35 +1327,54 @@ function drivers() {
     draw(previewMap, stops, [24, 22]);
     put(
       $("#pending"),
-      busy
-        ? "Slot already covered. Choose another route."
-        : stops.length +
+      D.service.closed
+        ? D.service.label + " · No service today"
+        : busy
+          ? "Slot already covered. Choose another route."
+          : stops.length +
             " stops · " +
             (requested
               .map((r) => r.stop + ": " + r.total + " requested")
               .join(" • ") || "No pickup requests yet"),
     );
+    if (!$("#driver-plan"))
+      $("#pending").insertAdjacentHTML(
+        "beforebegin",
+        '<button class="ride-note" id="driver-plan"></button>',
+      );
+    const plan = D.plans?.find((p) => p.bus === busNo);
+    put(
+      $("#driver-plan"),
+      [
+        D.service.label,
+        plan?.bay,
+        plan?.capacity && plan.capacity + " capacity",
+        "Calendar",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    bind($("#driver-plan"), serviceCalendar);
     const [start, choose] = all("a", root).filter(
       (a) => !a.closest(".leaflet-container"),
     );
     start.classList.toggle("disabled", busy);
-    put(start.lastElementChild, tr("START TRIP", "பயணம் தொடங்கு"));
+    put(start.lastElementChild, tr("START TRIP", "பயணம் தொடங்கு", "यात्रा शुरू करें"));
     bind(start, startTrip);
     put(
       choose.lastElementChild,
-      tr("SELECT OR CHANGE ROUTE", "வழியைத் தேர்ந்தெடுக்கவும்"),
+      tr("SELECT OR CHANGE ROUTE", "வழியைத் தேர்ந்தெடுக்கவும்", "रूट चुनें या बदलें"),
     );
     choose.href = url("routes");
     const [voice, emergency] = all("footer button");
     put(
       $("#home-voice-label"),
-      tr("Voice alerts", "குரல் அறிவிப்பு") +
+      tr("Voice alerts", "குரல் அறிவிப்பு", "आवाज़ अलर्ट") +
         (localStorage.voice === "off" ? " · OFF" : " · ON"),
     );
     bind(voice, () => {
       localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on")
-        speak(tr("Voice alerts enabled", "குரல் அறிவிப்பு இயக்கப்பட்டது"));
+      if (localStorage.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     bind(emergency, report);
@@ -1131,8 +1441,24 @@ function drivers() {
     put(covered.lastElementChild, T.covered);
     const check = $("#confirm-empty-btn"),
       end = $("#end-trip-link");
+    const endSpeech = tr(
+      "Final stop reached. Please check that the bus is empty before ending the trip.",
+      "இறுதி நிறுத்தத்தை அடைந்துவிட்டோம். பயணத்தை முடிக்கும் முன் பேருந்தில் யாரும் இல்லை என்பதை உறுதிப்படுத்தவும்.",
+      "अंतिम स्टॉप आ गया है। यात्रा समाप्त करने से पहले कृपया सुनिश्चित करें कि बस खाली है।",
+    );
+    if (voiceKey !== endSpeech && localStorage.voice !== "off")
+      speak(endSpeech);
+    voiceKey = endSpeech;
     bind(check, () => {
       confirmed = !confirmed;
+      if (confirmed && localStorage.voice !== "off")
+        speak(
+          tr(
+            "Bus confirmed empty. You can end the trip now.",
+            "பேருந்து காலியாக இருப்பது உறுதி செய்யப்பட்டது. இப்போது பயணத்தை முடிக்கலாம்.",
+            "बस खाली होने की पुष्टि हो गई है। अब आप यात्रा समाप्त कर सकते हैं।",
+          ),
+        );
       render();
     });
     check.setAttribute("aria-pressed", confirmed);
@@ -1146,6 +1472,8 @@ function drivers() {
     bind(end, async () => {
       if (confirmed) {
         store.routes = "[]";
+        store.sharing = "off";
+        stopGpsWatch();
         await update("end", { empty: confirmed });
       }
     });
@@ -1153,34 +1481,59 @@ function drivers() {
 }
 function gps() {
   if (gpsWatch !== null) {
-    navigator.geolocation.clearWatch(gpsWatch);
-    gpsWatch = null;
+    stopGpsWatch();
     store.sharing = "off";
     return render();
   }
-  if (!navigator.geolocation)
+  if (!window.rideNative && !navigator.geolocation)
     return toast("Use a secure connection to share your location.");
-  if (practice && !confirm("Share your live location with the other test accounts?")) return;
+  if (
+    window.rideNative &&
+    !confirm(
+      "Share GPS during this trip, including while the app is in the background? Stop GPS at any time on this screen.",
+    )
+  )
+    return;
+  if (
+    practice &&
+    !confirm("Share your live location with the other test accounts?")
+  )
+    return;
   store.sharing = "on";
-  gpsWatch = navigator.geolocation.watchPosition(
-    (pos) => {
-      if (!T || locked || Date.now() - lastGPS < 3000) return;
-      lastGPS = Date.now();
-      guard(() =>
-        update("gps", {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          timestamp: pos.timestamp / 1000,
-        }),
-      );
-    },
-    (err) => {
-      toast("Location unavailable. Use stop controls while parked.");
-      if (err.code === 1 && gpsWatch !== null) gps();
-    },
-    { enableHighAccuracy: true, maximumAge: 4000, timeout: 25000 },
-  );
+  const receive = (pos) => {
+    if (!T || locked || Date.now() - lastGPS < 3000) return;
+    lastGPS = Date.now();
+    guard(() =>
+      update("gps", {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        timestamp: pos.timestamp / 1000,
+      }),
+    );
+  };
+  const failed = (err) => {
+    toast("Location unavailable. Use stop controls while parked.");
+    if (err.code === 1 && gpsWatch !== null) gps();
+  };
+  if (window.rideNative) {
+    const watcher = window.rideNative.start(receive, failed);
+    gpsWatch = watcher;
+    watcher.catch((e) => {
+      if (gpsWatch === watcher) {
+        gpsWatch = null;
+        store.sharing = "off";
+        toast(e.message);
+        render();
+      }
+    });
+  } else
+    gpsWatch = navigator.geolocation.watchPosition(receive, failed, {
+      enableHighAccuracy: true,
+      maximumAge: 4000,
+      timeout: 25000,
+    });
+
   render();
 }
 function tick() {
@@ -1214,7 +1567,11 @@ function live(tr) {
     );
     $("main").insertAdjacentHTML(
       "beforeend",
-      '<p class="small">Use controls only when parked. GPS sharing needs an open tab. The line connects stops and is not driving guidance.</p>',
+      '<p class="small">Use controls only when parked. ' +
+        (window.rideNative
+          ? "Choose Share GPS to enable background tracking."
+          : "GPS sharing needs an open tab.") +
+        " The line connects stops and is not driving guidance.</p>",
     );
   }
   draw(host, T.path, [42, 102]);
@@ -1231,14 +1588,42 @@ function live(tr) {
     : "#57647a";
   const [audio, inbox] = all("button", top);
   bell(inbox);
-  const speech = tr(
+  const baseSpeech = tr(
     (arrived ? "At " : "Next stop, ") +
       s +
-      (total ? ". Wait for " + total + " passengers." : ""),
-    (arrived ? "நிறுத்தம் " : "அடுத்த நிறுத்தம் ") +
-      s +
-      (total ? " பயணிகள் " + total + " பேருக்காக காத்திருக்கவும்" : ""),
+      (total ? ". " + waitText(total, arrived, "en") : "."),
+    arrived
+      ? localStop(s, "ta") +
+          " நிறுத்தத்தை அடைந்துவிட்டோம்." +
+          (total ? " " + waitText(total, true, "ta") : "")
+      : "அடுத்த நிறுத்தம், " +
+          localStop(s, "ta") +
+          "." +
+          (total ? " " + waitText(total, false, "ta") : ""),
+    arrived
+      ? "हम " +
+          localStop(s, "hi") +
+          " स्टॉप पर पहुंच गए हैं।" +
+          (total ? " " + waitText(total, true, "hi") : "")
+      : "अगला स्टॉप, " +
+          localStop(s, "hi") +
+          "।" +
+          (total ? " " + waitText(total, false, "hi") : ""),
   );
+  const boardedStop = boardingAnnouncement;
+  if (boardedStop && boardedStop !== s) boardingAnnouncement = null;
+  const speech =
+    boardedStop && boardedStop !== s
+      ? tr(
+          "Boarding confirmed at " + boardedStop + ". " + baseSpeech,
+          localStop(boardedStop, "ta") +
+            " நிறுத்தத்தில் பயணிகள் அனைவரும் ஏறிவிட்டனர். " +
+            baseSpeech,
+          localStop(boardedStop, "hi") +
+            " स्टॉप पर सभी यात्री चढ़ गए हैं। " +
+            baseSpeech,
+        )
+      : baseSpeech;
   if (voiceKey !== speech && localStorage.voice !== "off") speak(speech);
   voiceKey = speech;
   bind(audio, () => speak(speech));
@@ -1253,26 +1638,47 @@ function live(tr) {
     arrived ? "At stop" : total ? "Pickup requested" : "No requests",
   );
   const arrive = $("a", banner);
-  put(arrive, arrived ? tr("Depart", "புறப்படு") : tr("Arrive", "வருகை"));
+  put(
+    arrive,
+    arrived ? tr("Depart", "புறப்படு", "प्रस्थान") : tr("Arrive", "வருகை", "पहुंचे"),
+  );
   arrive.classList.toggle("disabled", !!T.deadline);
   arrive.style.padding = "12px";
   bind(arrive, () => update(arrived ? "depart" : "arrive"));
   card.hidden = arrived || !total;
   wait.hidden = !arrived || !T.deadline;
   if (!card.hidden) {
-    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} students · ${count.teacher} teachers</p>`;
+    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்", "रुकें")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} student${count.student === 1 ? "" : "s"} · ${count.teacher} teacher${count.teacher === 1 ? "" : "s"} · ${D.readyCounts?.[s] || 0} checked in</p>`;
   }
   if (!wait.hidden) {
-    put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ") + s);
-    put(all("span", wait)[1], total + " pickup requests");
+    put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ", "रुकें ") + s);
+    put(
+      all("span", wait)[1],
+      total + " requested · " + (D.readyCounts?.[s] || 0) + " checked in",
+    );
     const [board, cont] = all("button", wait);
-    put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்"));
-    put(cont, tr("Stop list", "நிறுத்தங்கள்"));
+    put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்", "सभी चढ़ गए"));
+    put(cont, tr("Stop list", "நிறுத்தங்கள்", "स्टॉप सूची"));
     cont.disabled = false;
     bind(cont, () => $("#tools button:nth-child(2)").click());
-    bind(board, () => update("depart", { boarded: true }));
+    bind(board, async () => {
+      boardingAnnouncement = s;
+      try {
+        await update("depart", { boarded: true });
+      } catch (err) {
+        boardingAnnouncement = null;
+        throw err;
+      }
+    });
     tick();
   }
+  if (!$("#driver-incident"))
+    $("main").insertAdjacentHTML(
+      "afterbegin",
+      '<div class="stack" id="driver-incident"></div>',
+    );
+  $("#driver-incident").innerHTML = incidentPanel();
+  $("#driver-incident").hidden = !D.incidents?.length;
   const box = $("main section"),
     x = box.children;
   put(x[0].lastElementChild, T.path.length - i + " stops left");
@@ -1312,9 +1718,9 @@ function live(tr) {
   );
 
   const [cap, skip, emergency] = all("main>div:not(#tools)>button");
-  put(cap, tr("CAPACITY", "இடம்"));
-  put(skip, tr("SKIP STOP", "தவிர்"));
-  put(emergency, tr("EMERGENCY", "அவசரம்"));
+  put(cap, tr("CAPACITY", "இடம்", "क्षमता"));
+  put(skip, tr("SKIP STOP", "தவிர்", "स्टॉप छोड़ें"));
+  put(emergency, tr("EMERGENCY", "அவசரம்", "आपातकाल"));
   bind(cap, () =>
     choices(
       "Bus capacity",
@@ -1338,8 +1744,8 @@ window.addEventListener("pageshow", (e) => {
 // Keep the ride mounted while switching tabs so GPS and the wait timer continue.
 function driverNavigation() {
   if (U?.role !== "driver") return;
-  const tamil = localStorage.lang === "ta";
-  const label = (en, ta) => (tamil ? ta : en);
+  const lang = appLang();
+  const label = (en, ta, hi) => trLang(en, ta, hi, lang);
   if (!$("#driver-tabs")) {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -1388,26 +1794,28 @@ function driverNavigation() {
     );
     window.addEventListener("hashchange", show);
     bind($("#driver-logout"), signout);
-    bind($("#driver-language"), () => {
-      localStorage.lang = localStorage.lang === "ta" ? "en" : "ta";
-      render();
-    });
+    bind($("#driver-language"), () => cycleLanguage(true));
     bind($("#driver-sound"), () => {
       localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on")
-        speak(
-          localStorage.lang === "ta"
-            ? "குரல் அறிவிப்பு இயக்கப்பட்டது"
-            : "Voice alerts enabled",
-        );
+      if (localStorage.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     show();
   }
+  if (D.pushKey && !$("#driver-push") && !window.rideNative) {
+    $("#driver-language").insertAdjacentHTML(
+      "beforebegin",
+      '<div id="driver-push"></div>',
+    );
+    pushControl($("#driver-push"));
+  }
   const tabs = all("#driver-tabs b");
-  put(tabs[0], label("Ride", "பயணம்"));
-  put(tabs[1], label("Profile", "சுயவிவரம்"));
-  put($("#driver-account h1"), label("My profile", "என் சுயவிவரம்"));
+  put(tabs[0], label("Ride", "பயணம்", "यात्रा"));
+  put(tabs[1], label("Profile", "சுயவிவரம்", "प्रोफ़ाइल"));
+  put(
+    $("#driver-account h1"),
+    label("My profile", "என் சுயவிவரம்", "मेरा प्रोफ़ाइल"),
+  );
   bell($(".account-top button"));
   const portrait = $(".portrait");
   if (!portrait.childNodes.length) {
@@ -1416,32 +1824,32 @@ function driverNavigation() {
   put($(".identity h2"), U.name);
   put(
     $(".identity p"),
-    label("Bus driver", "பேருந்து ஓட்டுநர்") + " · SJCE Transport",
+    label("Bus driver", "பேருந்து ஓட்டுநர்", "बस चालक") + " · SJCE Transport",
   );
   const bus = T?.bus || busNo,
     direction = T?.direction || dir;
   const items = [
-    ["call", label("Phone number", "தொலைபேசி"), U.id],
+    ["call", label("Phone number", "தொலைபேசி", "फ़ोन नंबर"), U.id],
     [
       "directions_bus",
-      label(T ? "Current bus" : "Selected bus", "பேருந்து"),
+      label(T ? "Current bus" : "Selected bus", "பேருந்து", "बस"),
       bus + " · " + D.buses[bus],
     ],
     [
       "route",
-      label("Direction", "திசை"),
+      label("Direction", "திசை", "दिशा"),
       direction === "college"
-        ? label("Towards College", "கல்லூரி நோக்கி")
-        : label("Towards Home", "வீடு நோக்கி"),
+        ? label("Towards College", "கல்லூரி நோக்கி", "कॉलेज की ओर")
+        : label("Towards Home", "வீடு நோக்கி", "घर की ओर"),
     ],
     [
       "schedule",
-      label("Trip status", "பயண நிலை"),
+      label("Trip status", "பயண நிலை", "यात्रा स्थिति"),
       T
         ? T.phase === "complete"
-          ? label("Final check", "இறுதி சரிபார்ப்பு")
-          : label("On trip", "பயணத்தில்")
-        : label("Off trip", "பயணம் இல்லை"),
+          ? label("Final check", "இறுதி சரிபார்ப்பு", "अंतिम जांच")
+          : label("On trip", "பயணத்தில்", "यात्रा पर")
+        : label("Off trip", "பயணம் இல்லை", "यात्रा बंद"),
     ],
   ];
   const row = (icon, caption, value) =>
@@ -1450,18 +1858,18 @@ function driverNavigation() {
     .map((x) => "<div>" + row(...x) + "</div>")
     .join("");
   $("#driver-language").innerHTML =
-    row("translate", label("Language", "மொழி"), tamil ? "தமிழ்" : "English") +
+    row("translate", label("Language", "மொழி", "भाषा"), LANG_META[lang].name) +
     ic("chevron_right");
   const voice = localStorage.voice !== "off";
   $("#driver-sound").setAttribute("aria-pressed", voice);
   $("#driver-sound").innerHTML =
     row(
       voice ? "volume_up" : "volume_off",
-      label("Voice alerts", "குரல் அறிவிப்பு"),
-      voice ? label("On", "ஆம்") : label("Off", "இல்லை"),
+      label("Voice alerts", "குரல் அறிவிப்பு", "आवाज़ अलर्ट"),
+      voice ? label("On", "ஆம்", "चालू") : label("Off", "இல்லை", "बंद"),
     ) + ic(voice ? "toggle_on" : "toggle_off");
   $("#driver-logout").innerHTML =
-    ic("logout") + " " + label("Sign out", "வெளியேறு");
+    ic("logout") + " " + label("Sign out", "வெளியேறு", "साइन आउट");
 }
 
 function render() {
@@ -1500,6 +1908,9 @@ async function boot() {
       }
     }, 3000);
     document.addEventListener("pointerdown", unlock, { once: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) guard(() => update());
+    });
   }
   document.body.classList.remove("loading");
 }

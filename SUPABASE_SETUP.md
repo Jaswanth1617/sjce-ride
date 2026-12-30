@@ -1,0 +1,43 @@
+# PostgreSQL for SJCE Ride
+
+The web server and Vercel API can use the same Supabase PostgreSQL database. Without a database URL, local installs use SQLite and the hosted app uses its existing private Blob snapshot. A configured PostgreSQL connection failure returns an error rather than switching databases.
+
+## Choose the database
+
+1. Install dependencies with `python -m pip install -r requirements.txt`. For local development, copy [.env.example](.env.example) to `.env`. Never commit the populated file.
+2. Set `DATABASE_URL` or `SUPABASE_DB_URL` privately. For Vercel, use the Supabase transaction pooler connection string with TLS. The adapter disables automatic prepared statements for pooler compatibility.
+3. Use a database role that can initialize and own the private `sjce_ride` schema. Keep this schema outside the Supabase Data API exposed schemas. The browser only calls SJCE Ride's authenticated server endpoints. Database credentials belong on the server.
+4. Choose either a fresh installation or a migration before connecting users. The first server startup or hosted database request initializes the [schema](shared/schema.postgres.sql) under a transaction lock. Schema creation and the first migrated data copy use the same private namespace.
+
+## Fresh installation
+
+Run `python server.py --open` after configuring a private `RIDE_SETUP_KEY` of at least 32 random characters. Set up the first administrator at [local setup](http://127.0.0.1:8765/admin#setup) and follow the [office guide](admin_portal/README.md). The database starts empty. Optional email registration requires the domain and SMTP settings in the [server guide](shared/README.md).
+
+## Migrate SQLite records
+
+The [migration tool](scripts/migrate_sqlite_to_postgres.py) expects a SQLite file. For an existing hosted installation, use a verified, decompressed export of the private college snapshot. A new local database will not contain hosted records. Store the file and backups outside the web roots.
+
+1. Pause writes to the source during the final copy. Confirm the destination is a dedicated empty database.
+2. Check the source and create a private backup. Change the path if you use a different database.
+
+   ```sh
+   python scripts/migrate_sqlite_to_postgres.py --sqlite data/college.sqlite3 --dry-run
+   ```
+
+3. With the destination URL configured in the migration environment, copy the data.
+
+   ```sh
+   python scripts/migrate_sqlite_to_postgres.py --sqlite data/college.sqlite3
+   ```
+
+4. Verify the counts and test a sign-in, a pickup, the fleet map and the Security Center before switching production traffic. The tool reads a consistent backup and checks foreign keys, row counts and generated IDs. It handles all 23 tables, including activation records, routes, lockouts and audit events. Older source tables can omit newly added columns. A nonempty target is refused by default. The optional `--allow-existing` skips conflicting rows and permits different counts. Use it only after reviewing conflicts.
+
+## Vercel and rollback
+
+Configure the database URL in the intended Vercel environment and redeploy after verification. [Vercel previews](shared/README.md#vercel-previews) use isolated Blob storage. Production college requests use PostgreSQL when configured. The optional `RIDE_TRIAL` accounts still require a separate private Blob store token. Hosted `/api/health` identifies the configured backend. Confirm connectivity with an authenticated request.
+
+Keep the source backup. To switch back, stop writes, reconcile any new PostgreSQL records, remove both database URL settings and restart or redeploy. Switching storage does not synchronize records. The commands `manage.py backup` and `verify-backup` are for SQLite files. Use PostgreSQL backup tools for PostgreSQL deployments.
+
+## Tests
+
+Run `python -m unittest -v` for ordinary tests. To include the migration and PostgreSQL workflow, set `TEST_DATABASE_URL` to a disposable empty PostgreSQL database. The test writes synthetic records and leaves them in that test database. Never point it at the college database.

@@ -1,6 +1,7 @@
 """Private college storage and optional, isolated short-lived practice trips."""
 
 import os, re, json, zlib, sqlite3, time, sys
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 from urllib.request import Request, urlopen
@@ -8,7 +9,12 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
+from shared import db as storage, security, push
 from student_teacher_driver import ride
+
+
+# Increment when ride.init() must upgrade existing private snapshots.
+SNAPSHOT_VERSION = 2
 
 
 class Conflict(Exception):
@@ -55,8 +61,12 @@ def stored_request(path, body=None, etag=None):
         raise
 
 
+def preview():
+    return os.getenv("VERCEL_ENV") == "preview"
+
+
 def practice_config():
-    raw = os.getenv("RIDE_TRIAL")
+    raw = os.getenv("RIDE_PREVIEW_TRIAL" if preview() else "RIDE_TRIAL")
     if not raw:
         return None
     try:
@@ -70,7 +80,8 @@ def practice_config():
             "driver",
         }:
             return None
-        config["path"] = "temporary/roles/" + ride.digest(raw) + ".bin"
+        prefix = "temporary/preview/bus2/" if preview() else "temporary/roles/"
+        config["path"] = prefix + ride.digest(raw) + ".bin"
         return config
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
@@ -115,6 +126,9 @@ def practice_request(db, action, p, env):
             "report",
             "pickup",
             "prefs",
+            "ride-pass",
+            "check-pass",
+            "ready",
             "start",
             "gps",
             "capacity",
@@ -130,6 +144,8 @@ def practice_request(db, action, p, env):
     token = env["HTTP_AUTHORIZATION"].removeprefix("Bearer trial.")
     with db:
         result = ride.operate(db, token, action, p)
+    if "pushKey" in result:
+        result["pushKey"] = None
     if "office" in result:
         result["office"] = ""
     if action == "report":
@@ -139,8 +155,8 @@ def practice_request(db, action, p, env):
 
 def run(action, p, env):
     ride.require(
-        os.getenv("VERCEL_ENV", "production") == "production",
-        "This deployment is not connected to the transport office.",
+        os.getenv("VERCEL_ENV", "production") in ("production", "preview"),
+        "Unsupported deployment environment.",
         503,
     )
     if action == "config":
@@ -154,8 +170,16 @@ def run(action, p, env):
                 return transact(action, p, env, config)
             except ride.Problem as exc:
                 # A college user can have the same ID and a different password.
-                if exc.status != 401:
+                if exc.status not in (401, 429):
                     raise
+                if exc.status == 429:
+                    # A locked practice account must not lock out a real namesake.
+                    try:
+                        return transact(action, p, env)
+                    except ride.Problem as college_error:
+                        if college_error.status == 401:
+                            raise exc from None
+                        raise
     elif env.get("HTTP_AUTHORIZATION", "").startswith("Bearer trial."):
         config = practice_config()
         ride.require(config, "This practice session has expired.", 401)
@@ -163,9 +187,29 @@ def run(action, p, env):
     return transact(action, p, env)
 
 
+@lru_cache(maxsize=1)
+def _ensure_pg_init():
+    # The database advisory lock also protects concurrent cold starts.
+    ride.init()
+
+
 def transact(action, p, env, practice=None):
-    path = practice["path"] if practice else "college/v1/transport.bin"
+    # Practice accounts always use their own expiring SQLite snapshot.
+    if practice:
+        path = practice["path"]
+    elif preview():
+        # Never consult the college database, even for a failed practice login.
+        path = "preview/bus2/transport.bin"
+    elif storage.is_postgres():
+        _ensure_pg_init()
+        return server.api(action, p, env)
+    else:
+        path = "college/v1/transport.bin"
+    if preview():
+        ride.require(os.getenv("BLOB_READ_WRITE_TOKEN"),
+                     "Preview storage is unavailable.", 503)
     for attempt in range(3):
+        push.reset_attempt()
         raw, etag = stored_request(path)
         if raw is not None and not etag:
             raise RuntimeError("Missing storage version")
@@ -173,7 +217,9 @@ def transact(action, p, env, practice=None):
         db.row_factory = sqlite3.Row
         binding = ride.REQUEST_DB.set(db)
         try:
-            before = db.total_changes
+            if raw is not None:
+                db.deserialize(zlib.decompress(raw))
+            upgrade = db.execute("PRAGMA user_version").fetchone()[0] < SNAPSHOT_VERSION
             if raw is None and practice:
                 ride.require(action == "login", "Sign in to continue.", 401)
                 init_practice(db, practice)
@@ -188,13 +234,12 @@ def transact(action, p, env, practice=None):
                     401,
                 )
                 ride.init()
-            else:
-                db.deserialize(zlib.decompress(raw))
-                if not ride.one(
-                    db, "SELECT name FROM sqlite_master WHERE name='administrators'"
-                ):
-                    ride.init()
+            elif upgrade:
+                ride.init()
+            if upgrade:
+                db.execute(f"PRAGMA user_version = {SNAPSHOT_VERSION}")
             db.execute("PRAGMA foreign_keys=ON")
+            before = db.total_changes
             error = None
             try:
                 if practice:
@@ -202,11 +247,13 @@ def transact(action, p, env, practice=None):
                 else:
                     result = server.api(action, p, env)
             except ride.Problem as failure:
-                # A failed OTP can still commit an attempt counter.
-                if not (action == "register" and db.total_changes != before):
+                # Login and OTP failures commit counters and audit events before
+                # raising. Save them with the same conditional write as a success.
+                if action not in ("login", "register") or db.total_changes == before:
                     raise
                 error = failure
-            if db.total_changes != before:
+            # DDL and version changes alone do not increment total_changes.
+            if upgrade or db.total_changes != before:
                 data = zlib.compress(db.serialize(), 3)
                 try:
                     stored_request(path, data, etag)
@@ -229,27 +276,41 @@ def app(environ, start_response):
     op = parse_qs(environ.get("QUERY_STRING", "")).get(
         "op", [environ["PATH_INFO"].split("/")[-1]]
     )[0]
+    origin = environ.get("HTTP_ORIGIN", "")
+    host = environ.get("HTTP_HOST", "")
+    allow_origin = None
     try:
-        if op == "health":
+        if origin:
+            ride.require(
+                security.is_origin_allowed(origin, host),
+                "Cross-origin request blocked.",
+                403,
+            )
+            allow_origin = origin.strip().rstrip("/")
+        if environ["REQUEST_METHOD"] == "OPTIONS":
+            start_response(
+                "204 No Content",
+                [("Content-Length", "0"), *security.security_headers(allow_origin=allow_origin)],
+            )
+            return [b""]
+        ride.require(security.SAFE_ACTION.fullmatch(op or ""), "Not found.", 404)
+        if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
+            postgres = not preview() and storage.is_postgres()
+            configured = postgres or bool(os.getenv("BLOB_READ_WRITE_TOKEN"))
+            if preview():
+                ride.require(configured, "Preview storage is unavailable.", 503)
+                # Probe the same private store used at sign-in, without writing.
+                stored_request("preview/bus2/transport.bin")
             result = {
                 "service": "SJCE Ride",
-                "storage": bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
+                "storage": configured,
+                "database": "postgres" if postgres else "blob-sqlite",
                 "roles": 4,
             }
         else:
-            ride.require(
-                environ["REQUEST_METHOD"] == "POST"
-                and environ.get("CONTENT_TYPE", "").split(";")[0] == "application/json",
-                "Expected a JSON POST.",
-                405,
-            )
-            size = int(environ.get("CONTENT_LENGTH") or 0)
-            ride.require(0 <= size <= 16384, "Invalid payload.", 413)
-            data = environ["wsgi.input"].read(size or 16385)
-            ride.require(len(data) <= 16384, "Payload too large.", 413)
-            payload = json.loads(data)
-            ride.require(type(payload) == dict, "Invalid payload.")
-            result = run(op, payload, environ)
+            payload = server.read_json(environ, bounded_stream=True)
+            with push.after_save():
+                result = run(op, payload, environ)
     except ride.Problem as e:
         code = e.status
         result = {"error": str(e)}
@@ -257,11 +318,11 @@ def app(environ, start_response):
         code = 400
         result = {"error": "Invalid request fields."}
     except HTTPError as e:
-        print("Blob service error", e.code, op)
+        print("Blob service error", e.code, security.redact(op))
         code = 503
         result = {"error": "Storage temporarily unavailable. Please retry."}
     except Exception as e:
-        print("Ride API failure", op, type(e).__name__)
+        print("Ride API failure", security.redact(op), type(e).__name__)
         code = 503
         result = {"error": "Ride service unavailable. Please retry."}
     content = json.dumps(result).encode()
@@ -269,8 +330,8 @@ def app(environ, start_response):
         f"{code} {HTTPStatus(code).phrase}",
         [
             ("Content-Type", "application/json"),
-            ("Cache-Control", "private, no-store"),
             ("Content-Length", str(len(content))),
+            *security.security_headers(allow_origin=allow_origin),
         ],
     )
     return [content]

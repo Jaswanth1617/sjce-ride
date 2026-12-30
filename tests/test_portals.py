@@ -65,3 +65,47 @@ class PortalLayoutTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path)[0], 404)
+
+    def test_map_tiles_are_allowed_by_content_security_policy(self):
+        response = []
+        server.app(
+            {"PATH_INFO": "/", "REQUEST_METHOD": "GET"},
+            lambda status, headers: response.append(dict(headers)),
+        )
+        policy = response[0]["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", policy)
+        self.assertIn("connect-src 'self' https://tiles.openfreemap.org", policy)
+        self.assertIn("img-src 'self' data: https://tiles.openfreemap.org", policy)
+
+    def test_map_pages_load_maplibre_stylesheet(self):
+        pages = [
+            server.ROOT / "admin_portal/frontend/admin.html",
+            *(
+                server.ROOT / f"student_teacher_driver/frontend/views/{name}.html"
+                for name in ("driver", "home", "live", "routes")
+            ),
+        ]
+        for page in pages:
+            with self.subTest(page=page.name):
+                self.assertIn(
+                    b'href="/assets/openfreemap/maplibre-gl.css"',
+                    page.read_bytes(),
+                )
+
+    def test_local_map_covers_all_scheduled_stops(self):
+        import json
+        import math
+        import xml.etree.ElementTree as ET
+
+        network = json.loads((server.ROOT / "tests/network.json").read_text())
+        for stop, (lat, lon) in network["stops"].items():
+            x = int((lon + 180) / 360 * 4096)
+            y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) * 2048)
+            with self.subTest(stop=stop):
+                status, tile = self.get(f"/assets/campus/{x}-{y}.svg")
+                self.assertEqual(status, 200)
+                self.assertTrue(ET.fromstring(tile).findall("{*}path"))
+        status, script = self.get("/assets/ride-map.js")
+        self.assertEqual(status, 200)
+        self.assertIn(b"/assets/campus/{x}-{y}.svg", script)
+        self.assertNotIn(b"cartocdn.com", script)

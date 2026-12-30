@@ -59,3 +59,14 @@ The [server](../server.py) checks the session and passes authorised operations t
 | `/api/admin-announce` | Send a message to a trip’s driver and assigned riders |
 | `/api/admin-route`, `/api/admin-bus` | Add transport records |
 | `/api/admin-enrol`, `/api/admin-reissue`, `/api/admin-disable` | Manage account access |
+
+## Bus 2.0 dashboard
+
+Super administrators and transport managers can open the following controls.
+
+- **College calendar** sets regular departure, reporting and return times. Date overrides handle exams, working Saturdays, holidays or half days. Closing service cancels outstanding holds for that date. Active trips block same-day timetable edits.
+- **Bus allocation** stores the planned route, permitted capacity, bay and optional coordinates. Spare bus suggestions consider current claims, replacement reservations and available drivers. The office decides which assignments to make. No trip is reassigned automatically.
+- **Bus passes** checks a short-lived QR or the 12-character code below it. Supported browsers can decode a photo locally. Super administrators can add the official portrait, department, year or designation and validity date. Without an expiry date the pass uses active transport enrolment.
+- **Late arrivals** records the scheduled deadline at trip start and campus arrival when the driver or GPS marks the final stop. A delay of at least one full minute enters review. Verify the arrival and boarding records before approval. Only confirmed boardings receive a same-day record. A pickup request alone does not qualify.
+- **Monthly report** includes recorded arrivals, request demand by route and direction, confirmed boardings by bus and incident resolution counts. Use Download CSV for spreadsheets. Current capacity is provided for reference.
+- Three distinct overcrowding reporters on one trip flag the related cases as urgent. The rider-facing incident timeline excludes private staff notes. Dispatch can include an estimated arrival. Only confirmed transfers appear as completed handovers.
