@@ -1152,7 +1152,7 @@ function rider() {
     );
     bind(all("button", rules).at(-1), chime);
   } else if (page === "profile") {
-    const [hero, stats, details, links] = all("main section");
+    const [hero, stats, details] = all("main section");
     put($("h2", hero), U.name);
     put($("p", hero), U.role === "teacher" ? "Faculty member" : "Student");
     $("img", hero).src = "/assets/898418.png";
@@ -1172,12 +1172,7 @@ function rider() {
           `<div class="row small"><span>${k}</span><b>${esc(v)}</b></div>`,
       )
       .join("")}`;
-    $("a", links).href = url("support");
-    put(
-      $("a span+span", links) || all("a span", links)[2],
-      "FAQs, reports & stop changes",
-    );
-    bind(all("a", links)[1], signout);
+    bind($("#profile-signout"), signout);
     stats.insertAdjacentHTML(
       "beforeend",
       '<div class="ride-pair"><button class="pill" id="profile-pass">Bus pass</button><button class="pill" id="profile-tools">' +

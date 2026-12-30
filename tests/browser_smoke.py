@@ -116,6 +116,15 @@ with server.make_server(
         f.locator("dialog [type=submit]").click()
         f.get_by_text("Valid transport pass").wait_for()
         snap(f, "verify")
+        f.locator("dialog button").first.click()
+        f.get_by_role("link", name="Profile", exact=True).click()
+        for rider in (p, f):
+            rider.locator("#profile-pass").wait_for()
+            assert rider.locator("main").get_by_text("Support").count() == 0
+            support = rider.get_by_role("link", name="Support", exact=True)
+            assert support.get_attribute("href") == "/views/support.html"
+            rider.get_by_role("link", name="Sign Out", exact=True).click()
+            rider.wait_for_url(base + "/")
         d = tab("driver", "9000000012")
         snap(d, "driver")
         d.get_by_text("Towards Home", exact=True).click()
