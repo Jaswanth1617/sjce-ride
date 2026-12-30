@@ -6,7 +6,6 @@ import math
 import base64
 import io
 import re
-import secrets
 from student_teacher_driver import ride
 from student_teacher_driver.ride import require, one
 from shared import security
@@ -78,70 +77,39 @@ def late(c, uid):
     )
 
 
-def card(c, uid):
-    user = one(
+def pass_details(c, u, day):
+    details = one(
         c,
-        """SELECT u.name,u.role,u.id,u.route,u.stop,p.department,p.batch,p.valid_until,p.photo
+        """SELECT p.department,p.batch,p.valid_until,s.uid AS suspended
         FROM users u LEFT JOIN pass_profiles p ON p.uid=u.id
-        WHERE u.id=? AND u.role IN ('student','teacher') AND u.active=1""",
-        uid,
+        LEFT JOIN pass_suspensions s ON s.uid=u.id WHERE u.id=?""",
+        u["id"],
     )
-    require(user, "Pass unavailable.", 404)
-    user["eligible"] = bool(
-        user["route"]
-        and user["stop"]
-        and (not user["valid_until"] or user["valid_until"] >= ride.DAY(ride.now()))
-    )
-    user["late"] = late(c, uid)
-    return user
+    if details.pop("suspended"):
+        status = "Suspended"
+    elif details["valid_until"] and details["valid_until"] < day:
+        status = "Expired"
+    elif not u["route"] or not u["stop"]:
+        status = "Unassigned"
+    else:
+        status = "Active"
+    return dict(details, status=status, eligible=status == "Active")
 
 
-def issue(c, u):
-    import qrcode
-
+def card(c, u, direction):
     require(u["role"] in ("student", "teacher"), "Riders only.", 403)
-    require(
-        security.LIMITER.allow("issue", u["id"], 12, 60, ride.now()),
-        "Please wait before refreshing.",
-        429,
+    trip = ride.get_trip(c, u, direction)
+    plan = one(c, "SELECT bus FROM bus_plans WHERE route=?", u["route"])
+    portrait = one(c, "SELECT photo FROM pass_profiles WHERE uid=?", u["id"])
+    now = ride.now()
+    return dict(
+        **{k: u[k] for k in ("name", "role", "id", "route", "stop")},
+        **pass_details(c, u, ride.DAY(now)),
+        bus=trip["bus"] if trip else plan and plan["bus"],
+        photo=portrait and portrait["photo"],
+        late=late(c, u["id"]),
+        now=now,
     )
-    result = card(c, u["id"])
-    if result["eligible"]:
-        code = secrets.token_hex(6).upper()
-        expiry = ride.now() + 90
-        c.execute(
-            """INSERT INTO pass_checks(uid,code,expires) VALUES(?,?,?)
-                ON CONFLICT(uid) DO UPDATE SET code=excluded.code,expires=excluded.expires""",
-            (u["id"], ride.digest(code), expiry),
-        )
-        qr = qrcode.QRCode(border=4)
-        qr.add_data(code)
-        qr.make()
-        result.update(code=code, expires=expiry, matrix=qr.get_matrix())
-    return result
-
-
-def check(c, u, p):
-    require(
-        u["role"] in ("teacher", "admin"), "Faculty or office access required.", 403
-    )
-    require(
-        security.LIMITER.allow("verify-pass", u["id"], 15, 60, ride.now()),
-        "Too many checks.",
-        429,
-    )
-    code = str(p.get("code", "")).replace(" ", "").upper()
-    row = one(
-        c,
-        "SELECT uid FROM pass_checks WHERE code=? AND expires>?",
-        ride.digest(code),
-        ride.now(),
-    )
-    require(row, "Pass expired or invalid. Ask for a fresh code.", 404)
-    result = card(c, row["uid"])
-    require(result["eligible"], "Pass no longer valid.", 403)
-    security.audit(c, "pass_checked", actor=u["id"], target=row["uid"])
-    return result
 
 
 def confirm_ready(c, u, t, direction, p):
@@ -205,6 +173,7 @@ def enrich(c, u, t, d, net):
                 )
             }
     else:
+        d["pass"] = pass_details(c, u, day)
         d["boarding"] = boarding(net, u, d["direction"])
         d["late"] = late(c, u["id"])
         d["parking"] = one(
@@ -419,7 +388,7 @@ def manage(c, u, action, p):
             (bus, route, cap, bay, lat, lon),
         )
         log(c, u, "Bus plan", bus)
-    elif action == "admin-pass":
+    elif action in ("admin-pass", "admin-pass-status"):
         uid = clean(p["uid"], 64).upper()
         require(
             one(
@@ -430,6 +399,18 @@ def manage(c, u, action, p):
             "Active rider not found.",
             404,
         )
+        if action == "admin-pass-status":
+            suspend = p.get("suspend")
+            require(type(suspend) is bool, "Choose a pass action.")
+            if suspend:
+                c.execute(
+                    "INSERT INTO pass_suspensions(uid) VALUES(?) ON CONFLICT(uid) DO NOTHING",
+                    (uid,),
+                )
+            else:
+                c.execute("DELETE FROM pass_suspensions WHERE uid=?", (uid,))
+            log(c, u, "Suspend pass" if suspend else "Lift pass suspension", uid)
+            return
         until = date_key(p["until"])
         pic = photo_data(p["photo"]) if p.get("photo") else None
         c.execute(
@@ -438,7 +419,6 @@ def manage(c, u, action, p):
           valid_until=excluded.valid_until,photo=COALESCE(excluded.photo,pass_profiles.photo)""",
             (uid, clean(p["department"]), clean(p["batch"]), until, pic),
         )
-        c.execute("DELETE FROM pass_checks WHERE uid=?", (uid,))
         log(c, u, "Pass details", uid)
     elif action == "admin-late":
         trip = int(p["trip"])

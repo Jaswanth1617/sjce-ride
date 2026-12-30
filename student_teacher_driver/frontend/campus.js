@@ -30,69 +30,86 @@ function lateCard(l) {
     ${l.reason ? `<p class="small">${esc(l.reason)}</p>` : ""}</div>`;
 }
 
+const passDate = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+const passTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
 function passIdentity(p) {
-  return `<div class="ride-id"><div class="ride-id-top"><b>SJCE Ride</b><span>${p.eligible ? "Active" : "Expired"}</span></div>
+  const validity = p.valid_until
+    ? passDate.format(new Date(p.valid_until + "T00:00:00+05:30"))
+    : "While enrolled";
+  const fields = [
+    ["Bus number", p.bus || "Awaiting assignment"],
+    ["Route", p.route || "Unassigned"],
+    ["Boarding stop", p.stop || "Unassigned"],
+    ["Valid through", validity],
+  ];
+  return `<div class="ride-id">
+    <div class="ride-id-top"><b>SJCE Ride</b><span class="${p.eligible ? "" : "pass-inactive"}">${esc(p.status)}</span></div>
     <div class="ride-name">${p.photo ? `<img alt="College portrait" src="data:image/jpeg;base64,${p.photo}">` : `<div class="letter">${esc(p.name[0])}</div>`}
     <div><h2>${esc(p.name)}</h2>${esc(p.id)} · ${p.role === "teacher" ? "Faculty" : "Student"}<br>${[p.department, p.batch].filter(Boolean).map(esc).join(" · ")}</div></div>
-    <div class="row"><b>Route ${esc(p.route)}</b><span>${esc(p.stop)}</span></div>
-    <div class="small">${p.valid_until ? "Valid through " + esc(p.valid_until) : "Valid while enrolled for transport"}</div></div>${lateCard(p.late)}`;
+    <dl class="pass-fields">${fields.map(([label, value]) => `<div class="row"><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+    <div class="pass-clock"><span></span><time></time></div>
+  </div>${p.eligible ? "" : '<p class="small">This pass is not valid for travel. Contact the transport office through Support.</p>'}${lateCard(p.late)}`;
 }
 
 async function showPass() {
-  const p = await api("ride-pass");
+  let pass = await api("ride-pass");
   modal(
     "My bus pass",
-    passIdentity(p) +
-      (p.code
-        ? `<div class="ride-qr"><canvas aria-label="Temporary verification QR code"></canvas>
-    <b>${p.code.match(/.{4}/g).join(" ")}</b><p class="small">Show this code to authorised staff within 90 seconds.</p>
-    <button id="new-code" class="pill">Refresh code</button></div>`
-        : "") +
-      (U.role === "teacher"
-        ? '<button class="action dark" id="verify">Verify a student pass</button>'
-        : ""),
+    `<div class="stack" id="digital-pass">${passIdentity(pass)}</div>`,
   );
-  if (p.code) {
-    const canvas = $("canvas", dlg),
-      side = p.matrix.length;
-    canvas.width = canvas.height = side * 6;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#101c17";
-    p.matrix.forEach((row, y) =>
-      row.forEach((on, x) => {
-        if (on) ctx.fillRect(x * 6, y * 6, 6, 6);
-      }),
-    );
-    bind($("#new-code"), showPass);
-    const timer = setTimeout(() => {
-      if (canvas.isConnected && dlg.open)
-        canvas.parentElement.innerHTML =
-          '<p>Code expired</p><button class="action" id="refresh-code">Refresh code</button>';
-      if ($("#refresh-code")) bind($("#refresh-code"), showPass);
-    }, 90000);
-    dlg.addEventListener("close", () => clearTimeout(timer), { once: true });
-  }
-  if ($("#verify")) bind($("#verify"), verifyPass);
-}
-function verifyPass() {
-  modal(
-    "Verify a pass",
-    `<form class="stack"><label>12-character code<input class="field" name="code" required autocomplete="off" maxlength="14" placeholder="Enter the code under the QR"></label>
-    <p class="small" role="alert"></p><button class="action dark" type="submit">Verify pass</button></form>`,
-  );
-  const form = $("form", dlg);
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const p = await api("check-pass", { code: form.elements.code.value });
-      modal("Valid transport pass", passIdentity(p));
-    } catch (err) {
-      put($('[role="alert"]', form), err.message);
+  const panel = $("#digital-pass");
+  let snapshot = D,
+    synced = performance.now();
+  function tickPass() {
+    if (!panel.isConnected || !dlg.open) {
+      clearInterval(timer);
+      return;
     }
-  };
-  addQrReader(form);
+    // Follow the normal ride updates without downloading the portrait on every poll.
+    if (snapshot !== D && D.now >= pass.now) {
+      snapshot = D;
+      synced = performance.now();
+      const next = {
+        ...U,
+        ...D.pass,
+        bus: T?.bus || D.parking?.bus,
+        late: D.late,
+        now: D.now,
+        photo: pass.photo,
+      };
+      const markup = passIdentity(next);
+      if (markup !== passIdentity(pass)) panel.innerHTML = markup;
+      pass = next;
+    }
+    const elapsed = performance.now() - synced;
+    const current = new Date(pass.now * 1000 + elapsed);
+    const stale = elapsed > 12000 || !$("#offline").hidden;
+    const badge = $(".ride-id-top span", panel);
+    put(badge, stale ? "Offline" : pass.status);
+    badge.classList.toggle("pass-inactive", stale || !pass.eligible);
+    put(
+      $(".pass-clock span", panel),
+      stale ? "Reconnect to update" : passDate.format(current),
+    );
+    put(
+      $(".pass-clock time", panel),
+      stale ? "" : passTime.format(current) + " IST",
+    );
+  }
+  const timer = setInterval(tickPass, 1000);
+  tickPass();
+  dlg.addEventListener("close", () => clearInterval(timer), { once: true });
 }
 
 function serviceCalendar() {

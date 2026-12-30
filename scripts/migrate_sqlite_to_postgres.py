@@ -110,7 +110,7 @@ TABLES = [
     ("service_days", ["day", "label", "college", "home", "reporting", "closed"]),
     ("bus_plans", ["bus", "route", "capacity", "bay", "lat", "lon"]),
     ("pass_profiles", ["uid", "department", "batch", "valid_until", "photo"]),
-    ("pass_checks", ["uid", "code", "expires"]),
+    ("pass_suspensions", ["uid"]),
     ("late_runs", ["trip", "expected", "actual", "approved", "reason"]),
     ("hold_checks", ["hold", "method", "stamp"]),
     ("push_devices", ["endpoint", "uid", "session_hash", "subscription"]),

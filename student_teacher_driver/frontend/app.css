@@ -765,7 +765,7 @@ dialog .stack {
 .ride-id-top span {
   padding: 4px 10px;
   border-radius: 24px;
-  background: #ffcf44;
+  background: #b8f3cf;
   color: #123c32;
 }
 .ride-id h2 {
@@ -783,19 +783,48 @@ dialog .stack {
   border-radius: 14px;
   color: #123c32;
 }
-.ride-qr {
+#profile-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #15803d;
+}
+#profile-status.pass-inactive::before {
+  background: #b42318;
+}
+#profile-status.pass-inactive,
+.ride-id-top .pass-inactive {
+  background: #ffe0db;
+  color: #922019;
+}
+.pass-fields {
   display: grid;
-  justify-items: center;
   gap: 8px;
-  text-align: center;
+  margin: 0;
+  padding: 14px 0;
+  border-block: 1px dashed #ffffff50;
 }
-.ride-qr canvas {
-  max-width: 100%;
-  image-rendering: pixelated;
+.pass-fields dt {
+  flex-shrink: 0;
+  color: #deeee5;
 }
-.ride-qr b {
-  font: 700 17px monospace;
-  letter-spacing: 1px;
+.pass-fields dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.pass-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pass-clock time {
+  color: #ffda69;
+  font-weight: 700;
 }
 #bay-map {
   height: 260px;

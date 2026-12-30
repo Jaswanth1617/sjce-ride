@@ -1173,17 +1173,15 @@ function rider() {
       )
       .join("")}`;
     bind($("#profile-signout"), signout);
+    const badge = $("#profile-status");
+    badge.classList.toggle("pass-inactive", !D.pass.eligible);
+    put(badge, D.pass.status + " Pass");
     stats.insertAdjacentHTML(
       "beforeend",
-      '<div class="ride-pair"><button class="pill" id="profile-pass">Bus pass</button><button class="pill" id="profile-tools">' +
-        (U.role === "teacher" ? "Verify a pass" : "Reminders") +
-        "</button></div>",
+      '<div class="ride-pair"><button class="pill" id="profile-pass">Bus pass</button><button class="pill" id="profile-tools">Reminders</button></div>',
     );
     bind($("#profile-pass"), showPass);
-    bind(
-      $("#profile-tools"),
-      U.role === "teacher" ? verifyPass : reminderSettings,
-    );
+    bind($("#profile-tools"), reminderSettings);
   } else if (page === "support") {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";

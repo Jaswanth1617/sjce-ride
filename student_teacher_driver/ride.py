@@ -767,9 +767,9 @@ def operate(c, token, action, p):
     from . import campus
 
     if action == "ride-pass":
-        return campus.issue(c, u)
-    if action == "check-pass" and u["role"] != "admin":
-        return campus.check(c, u, p)
+        direction = p.get("direction", "college")
+        require(direction in ("college", "home"), "Choose a direction.")
+        return campus.card(c, u, direction)
     if action == "subscribe":
         return push.register(c, u, p, digest(token))
     if action == "logout":

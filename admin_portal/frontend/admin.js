@@ -1045,7 +1045,8 @@ document.addEventListener("click", async (e) => {
         "Remove",
         () => save("admin-calendar", { day: key, remove: true }),
       );
-    if (act === "passes") return verifyCode();
+    if (act === "passes") return managePasses();
+    if (act === "pass-status") return passStatus(key === "suspend");
     if (act === "pass-profile") return passProfile();
     if (act === "late") return lateReview();
     if (act === "review-late")
@@ -1329,7 +1330,7 @@ function officeActions() {
   );
   return `<div class="line campus-actions">
     ${btn("calendar", "College calendar", "blue")}${btn("planning", "Bus allocation", "green")}
-    ${btn("passes", "Bus passes", "lavender")}
+    ${data.access.includes("accounts") ? btn("passes", "Bus passes", "lavender") : ""}
     ${btn("late", "Late arrivals" + (pending.length ? " · " + pending.length : ""), pending.length ? "yellow" : "white")}
     ${btn("analytics", "Monthly report", "white")}</div>`;
 }
@@ -1438,34 +1439,24 @@ function lateReview() {
     }`,
   );
 }
-function verifyCode() {
+function managePasses() {
   modal(
     "Bus passes",
-    `${data.access.includes("accounts") ? btn("pass-profile", "Update rider details", "blue") : ""}
-    <label>Verification code<input name="code" required maxlength="14" autocomplete="off" placeholder="12 characters below the QR"></label>`,
-    "Verify pass",
-    async (f) => {
-      try {
-        const p = await api("check-pass", f);
-        modal(
-          "Active transport pass",
-          `${p.photo ? `<img width="96" alt="College portrait" src="data:image/jpeg;base64,${p.photo}">` : ""}
-        ${facts([
-          ["Name", p.name],
-          ["ID", p.id],
-          ["Department", p.department || "—"],
-          ["Route", p.route],
-          ["Stop", p.stop],
-          ["Valid until", p.valid_until || "Enrolment ends"],
-        ])}
-        ${p.late?.verified ? tag("Late entry verified · " + clock(p.late.actual), "green") : ""}`,
-        );
-      } catch (e) {
-        el("error").textContent = e.message;
-      }
-    },
+    `<p>Update a rider’s photo, department and validity date, or manage a suspension.</p>
+    ${btn("pass-profile", "Update or renew pass", "green")}
+    ${btn("pass-status", "Suspend pass", "red", "suspend")}
+    ${btn("pass-status", "Lift suspension", "blue", "resume")}`,
   );
-  addQrReader($("dialog form"));
+}
+function passStatus(suspend) {
+  const label = suspend ? "Suspend pass" : "Lift suspension";
+  modal(
+    label,
+    `<label>Register number or teacher ID<input required name="uid" maxlength="64"></label>
+    ${check(suspend ? "Suspend this pass without disabling the rider’s account." : "Remove the suspension. The original expiry date still applies.")}`,
+    label,
+    (f) => save("admin-pass-status", { uid: f.uid, suspend }),
+  );
 }
 function passProfile() {
   modal(

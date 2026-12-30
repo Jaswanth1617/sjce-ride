@@ -297,30 +297,63 @@ class OfficeTests(unittest.TestCase):
             self.assertEqual(report["totals"], dict(trips=1, measured=1, late=1))
             self.assertEqual(report["routes"][0]["boarded"], 1)
 
-    def test_code_rotation_expiration_and_permissions(self):
+    def test_digital_pass_identity_and_access(self):
         day = ride.DAY(ride.now())
         self.call(
             "a", "admin-pass", uid="22CS1048", department="CSE", batch="III", until=day
         )
-        old = self.call("s", "ride-pass")
-        fresh = self.call("s", "ride-pass")
-        self.assertTrue(fresh["matrix"])
-        self.assertEqual(
-            self.call("f", "check-pass", code=fresh["code"])["department"], "CSE"
+        card = self.call("s", "ride-pass", uid="FAC-402")
+        self.assertEqual(card["id"], "22CS1048")
+        self.assertEqual(card["department"], "CSE")
+        self.assertEqual(card["batch"], "III")
+        self.assertEqual(card["status"], "Active")
+        self.assertIsNone(card["bus"])
+        self.assertTrue({"matrix", "expires", "code"}.isdisjoint(card))
+        self.assertEqual(self.call("f", "ride-pass", uid="22CS1048")["id"], "FAC-402")
+        for token in ("d", "a"):
+            with self.assertRaises(ride.Problem):
+                self.call(token, "ride-pass")
+        for token in ("f", "a"):
+            with self.assertRaises(ride.Problem):
+                self.call(token, "check-pass", code="ABC123")
+        self.call("d", "start", routes=["04"], bus="12")
+        self.assertEqual(self.call("s", "ride-pass")["bus"], "12")
+        self.assertIsNone(self.call("s", "ride-pass", direction="home")["bus"])
+
+    def test_portrait_is_private_and_survives_renewal(self):
+        from io import BytesIO
+        from PIL import Image
+
+        sample = BytesIO()
+        Image.new("RGB", (60, 80), "green").save(sample, "PNG")
+        fields = dict(uid="22CS1048", department="CSE", batch="III")
+        self.call(
+            "a",
+            "admin-pass",
+            **fields,
+            until="2000-01-01",
+            photo=base64.b64encode(sample.getvalue()).decode(),
         )
-        for token, code in [
-            ("s", fresh["code"]),
-            ("d", fresh["code"]),
-            ("a", old["code"]),
-        ]:
-            with self.assertRaises(ride.Problem):
-                self.call(token, "check-pass", code=code)
-        with patch.object(ride, "now", return_value=fresh["expires"]):
-            with self.assertRaises(ride.Problem):
-                self.call("a", "check-pass", code=fresh["code"])
-        with ride.database() as c:
-            c.execute("UPDATE pass_profiles SET valid_until='2000-01-01'")
+        self.call("a", "admin-pass", **fields, until=ride.DAY(ride.now()))
+        portrait = self.call("s", "ride-pass")["photo"]
+        self.assertEqual(Image.open(BytesIO(base64.b64decode(portrait))).size, (60, 80))
+        self.assertNotIn("photo", self.call("s", "state")["pass"])
+        self.assertIsNone(self.call("f", "ride-pass", uid="22CS1048")["photo"])
+
+    def test_pass_suspension_expiry_and_renewal(self):
+        fields = dict(uid="22CS1048", department="CSE", batch="III")
+        with self.assertRaises(ride.Problem):
+            self.call("f", "admin-pass-status", uid="22CS1048", suspend=True)
+        self.call("a", "admin-pass-status", uid="22CS1048", suspend=True)
+        self.assertEqual(self.call("s", "state")["pass"]["status"], "Suspended")
         self.assertFalse(self.call("s", "ride-pass")["eligible"])
+        self.assertEqual(self.call("f", "ride-pass")["status"], "Active")
+        self.call("a", "admin-pass", **fields, until="2000-01-01")
+        self.assertEqual(self.call("s", "ride-pass")["status"], "Suspended")
+        self.call("a", "admin-pass-status", uid="22CS1048", suspend=False)
+        self.assertEqual(self.call("s", "ride-pass")["status"], "Expired")
+        self.call("a", "admin-pass", **fields, until=ride.DAY(ride.now()))
+        self.assertTrue(self.call("s", "ride-pass")["eligible"])
 
     def test_planning_capacity_and_private_progress(self):
         for bus, route in [("12", "04"), ("08", "")]:

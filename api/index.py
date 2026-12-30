@@ -14,7 +14,7 @@ from student_teacher_driver import ride
 
 
 # Increment when ride.init() must upgrade existing private snapshots.
-SNAPSHOT_VERSION = 2
+SNAPSHOT_VERSION = 3
 
 
 class Conflict(Exception):
@@ -127,7 +127,6 @@ def practice_request(db, action, p, env):
             "pickup",
             "prefs",
             "ride-pass",
-            "check-pass",
             "ready",
             "start",
             "gps",

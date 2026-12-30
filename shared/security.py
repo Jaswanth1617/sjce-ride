@@ -405,7 +405,6 @@ def cleanup_stale_data(c, now_ts):
     gps_days = int(os.getenv("RIDE_GPS_RETENTION_DAYS", "7"))
     audit_days = int(os.getenv("RIDE_AUDIT_RETENTION_DAYS", "90"))
     c.execute("DELETE FROM sessions WHERE expires<=?", (now_ts,))
-    c.execute("DELETE FROM pass_checks WHERE expires<=?", (now_ts,))
     c.execute("DELETE FROM push_devices WHERE session_hash NOT IN (SELECT token FROM sessions)")
     c.execute("DELETE FROM codes WHERE expires<=?", (now_ts,))
     c.execute("DELETE FROM activations WHERE expires<=?", (now_ts,))

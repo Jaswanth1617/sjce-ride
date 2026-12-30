@@ -455,7 +455,7 @@ def operate(c, u, action, p):
         "admin-pass",
         "admin-late",
         "admin-analytics",
-        "check-pass",
+        "admin-pass-status",
     ):
         require(
             a["scope"] in ("Super Administrator", "Transport Manager"),
@@ -464,9 +464,7 @@ def operate(c, u, action, p):
         )
         if action == "admin-analytics":
             return campus.analytics(c, p.get("month"))
-        if action == "check-pass":
-            return campus.check(c, u, p)
-        if action == "admin-pass":
+        if action in ("admin-pass", "admin-pass-status"):
             require("accounts" in access, "Super administrator required.", 403)
         campus.manage(c, u, action, p)
         return state(c, u, a["scope"])

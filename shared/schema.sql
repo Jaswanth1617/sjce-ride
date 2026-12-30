@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS bus_plans(
  bus TEXT PRIMARY KEY, route TEXT UNIQUE, capacity INTEGER NOT NULL, bay TEXT, lat REAL, lon REAL);
 CREATE TABLE IF NOT EXISTS pass_profiles(
  uid TEXT PRIMARY KEY REFERENCES users, department TEXT, batch TEXT, valid_until TEXT, photo TEXT);
-CREATE TABLE IF NOT EXISTS pass_checks(
- uid TEXT PRIMARY KEY REFERENCES users, code TEXT UNIQUE NOT NULL, expires BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS pass_suspensions(
+ uid TEXT PRIMARY KEY REFERENCES users);
 CREATE TABLE IF NOT EXISTS late_runs(
  trip INTEGER PRIMARY KEY REFERENCES trips, expected BIGINT NOT NULL, actual BIGINT,
  approved TEXT REFERENCES administrators, reason TEXT);

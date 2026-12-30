@@ -10,8 +10,7 @@ The links above open production. This branch has a separate preview. Use synthet
 
 | Role | Where to look |
 | --- | --- |
-| Students and teachers | Home includes the route, reminders, walking time, bay map and service calendar. Use Bus pass for a rotating QR and late-entry status. |
-| Teachers | Verify a student’s pass from **Bus pass** or **Profile**. A check shows the current record. It never marks class attendance. |
+| Students and teachers | Home includes the route, reminders, walking time, bay map and service calendar. Open **Bus pass** to show your photo and ID, assigned bus, route, stop, validity, live IST clock and any approved late entry. Staff can check it visually. |
 | Drivers | Ride retains the current trip and check-ins. Profile retains language and sound. The [Android driver build](mobile/README.md) adds optional background GPS. |
 | Transport office | Dashboard includes calendar, allocation, passes, late arrival review and monthly CSV exports. See [office setup](admin_portal/README.md). |
 

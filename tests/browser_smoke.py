@@ -22,6 +22,9 @@ with ride.database() as c:
     c.execute(
         "INSERT INTO service_days VALUES('default','Regular service','07:20','16:30','08:00',0)"
     )
+    c.execute(
+        "INSERT INTO pass_profiles(uid,department,batch,valid_until) VALUES('22CS1048','CSE','III','2035-06-30')"
+    )
 with server.make_server(
     "127.0.0.1", 0, server.app, server_class=server.Server, handler_class=server.Quiet
 ) as httpd, sync_playwright() as pw:
@@ -87,8 +90,18 @@ with server.make_server(
         p.locator("#ride-settings [type=submit], #ride-settings button.dark").click()
         p.locator("dialog").wait_for(state="hidden")
         p.get_by_role("link", name="Bus pass", exact=True).click()
+        panel = p.locator("#digital-pass")
+        panel.get_by_text("Active", exact=True).wait_for()
+        for detail in ("22CS1048", "CSE · III", "12", "Perumbakkam", "2035"):
+            assert detail in panel.inner_text()
+        clock = panel.locator("time").inner_text()
+        assert "IST" in clock
+        p.wait_for_function(
+            "t => document.querySelector('#digital-pass time').textContent !== t",
+            arg=clock,
+        )
+        assert not panel.locator("canvas, input").count()
         snap(p, "pass")
-        code = p.locator(".ride-qr b").inner_text()
         p.locator("dialog button").first.click()
         p.get_by_role("button", name="Find bus", exact=True).click()
         p.locator("#bay-map").wait_for()
@@ -111,20 +124,19 @@ with server.make_server(
         snap(p, "profile")
         f = tab("teacher", "FAC-402", 360)
         f.get_by_role("link", name="Bus pass", exact=True).click()
-        f.locator("#verify").click()
-        f.locator("dialog input[name=code]").fill(code)
-        f.locator("dialog [type=submit]").click()
-        f.get_by_text("Valid transport pass").wait_for()
-        snap(f, "verify")
+        f.locator("#digital-pass").get_by_text("FAC-402", exact=False).wait_for()
+        assert not f.locator("dialog canvas, dialog input, #verify").count()
+        snap(f, "faculty-pass")
         f.locator("dialog button").first.click()
         f.get_by_role("link", name="Profile", exact=True).click()
         for rider in (p, f):
             rider.locator("#profile-pass").wait_for()
+            assert rider.locator("#profile-tools").inner_text() == "Reminders"
             assert rider.locator("main").get_by_text("Support").count() == 0
             support = rider.get_by_role("link", name="Support", exact=True)
             assert support.get_attribute("href") == "/views/support.html"
-            rider.get_by_role("link", name="Sign Out", exact=True).click()
-            rider.wait_for_url(base + "/")
+        p.locator("#profile-pass").click()
+        panel.get_by_text("Active", exact=True).wait_for()
         d = tab("driver", "9000000012")
         snap(d, "driver")
         d.get_by_text("Towards Home", exact=True).click()
@@ -162,6 +174,21 @@ with server.make_server(
         a.locator("dialog [data-act=close]").click()
         a.set_viewport_size({"width": 365, "height": 790})
         snap(a, "office-phone")
+        for action, status in [("suspend", "Suspended"), ("resume", "Active")]:
+            a.locator('[data-act="passes"]').first.click()
+            a.locator(f'dialog [data-key="{action}"]').click()
+            a.locator('dialog [name="uid"]').fill("22CS1048")
+            a.locator('dialog [name="confirmed"]').check()
+            a.locator('dialog [type="submit"]').click()
+            a.locator("dialog").wait_for(state="hidden")
+            panel.get_by_text(status, exact=True).wait_for(timeout=9000)
+            assert p.locator("#profile-status").inner_text() == status + " Pass"
+            if action == "suspend":
+                snap(p, "suspended")
+        p.locator("dialog button").first.click()
+        for rider in (p, f):
+            rider.get_by_role("link", name="Sign Out", exact=True).click()
+            rider.wait_for_url(base + "/")
         assert not errors, errors
     except Exception:
         for i, pg in enumerate(b.contexts):

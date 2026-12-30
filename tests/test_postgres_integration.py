@@ -207,9 +207,12 @@ class LivePostgresTests(unittest.TestCase):
         call("admin-plan", token, route="04", bus="12", capacity=52, bay="Bay 02")
         self.assertEqual(call("state", student)["parking"]["bay"], "Bay 02")
         issued = call("ride-pass", student)
-        self.assertEqual(
-            call("check-pass", token, code=issued["code"])["id"], "22CS1048"
-        )
+        self.assertEqual(issued["id"], "22CS1048")
+        self.assertEqual(issued["bus"], "12")
+        self.assertNotIn("code", issued)
+        call("admin-pass-status", token, uid="22CS1048", suspend=True)
+        self.assertEqual(call("ride-pass", student)["status"], "Suspended")
+        call("admin-pass-status", token, uid="22CS1048", suspend=False)
         call("ready", student, method="manual")
         self.assertEqual(
             call("admin-analytics", token, month=state["day"][:7])["totals"]["trips"], 1
