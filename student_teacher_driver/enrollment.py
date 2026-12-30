@@ -13,12 +13,9 @@ EXPIRED = "This request expired. Start registration again."
 
 
 def enabled():
-    return (
-        os.getenv("VERCEL_ENV") == "preview"
-        and os.getenv("VERCEL_GIT_COMMIT_REF", "integeration") == "integeration"
-        and bool(os.getenv("RIDE_INTEGERATION_DB_URL"))
-        and db.is_postgres()
-    )
+    # The dedicated database resolver also covers uploads with an empty Git ref.
+    # It rejects other named branches and never inherits a production URL.
+    return os.getenv("VERCEL_ENV") == "preview" and db.is_postgres()
 
 
 def identity(p):

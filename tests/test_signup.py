@@ -85,6 +85,14 @@ class Signup(unittest.TestCase):
 
 
 class PreviewBoundary(unittest.TestCase):
+    def test_uploaded_preview_uses_dedicated_database(self):
+        with patch.dict(os.environ, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF="",
+                        RIDE_INTEGERATION_DB_URL="postgresql://invalid"):
+            self.assertTrue(server.api("config", {}, {})["signup"])
+            with patch.dict(os.environ, RIDE_INTEGERATION_DB_URL=""):
+                self.assertFalse(enrollment.enabled())
+
+
     def test_registration_disabled_elsewhere(self):
         with patch.dict(os.environ, RIDE_INTEGERATION_DB_URL="postgresql://invalid",
                         VERCEL_GIT_COMMIT_REF="integeration",VERCEL_ENV="production"):
