@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Home</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/assets/openfreemap/maplibre-gl.css"><link rel="stylesheet" href="/views/home.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/assets/road-routes.js?v=2"></script><script defer src="/assets/ride-map.js?v=4"></script><script defer src="/campus.js"></script><script defer src="/app.js"></script></head><body data-page="home" class="bg-surface text-on-surface font-body antialiased loading">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Home</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/assets/openfreemap/maplibre-gl.css"><link rel="stylesheet" href="/views/home.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/assets/road-routes.js?v=2"></script><script defer src="/assets/ride-map.js?v=4"></script><script defer src="/campus.js"></script><script defer src="/tamil.js"></script><script defer src="/app.js"></script></head><body data-page="home" class="bg-surface text-on-surface font-body antialiased loading">
   <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col pb-24">
 
     
@@ -82,6 +82,18 @@
       </section>
 
       
+      <section class="flex flex-col gap-gutter-xs">
+        <button id="hold-btn" type="button" class="relative overflow-hidden w-full min-h-14 px-gutter-lg rounded-md bg-primary text-on-primary border border-primary font-headline text-label-lg flex items-center justify-center gap-gutter-sm select-none">
+          <span id="hold-progress" aria-hidden="true" class="absolute inset-y-0 left-0 w-0 bg-accent/30 transition-none"></span>
+          <span class="relative z-10 material-symbols-outlined text-title-lg" aria-hidden="true">pan_tool_alt</span>
+          <span id="hold-label" class="relative z-10">Hold My Place</span>
+        </button>
+        <p id="hold-hint" class="font-body text-body-sm text-on-surface-variant text-center">
+          Travelling today? Press and hold to let your driver know you're coming.
+        </p>
+      </section>
+
+
       <section class="bg-surface-container border border-outline-variant rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm">
         <div class="flex flex-col gap-0.5">
           <div class="flex items-center gap-1.5">
@@ -95,18 +107,6 @@
         <button type="button" class="px-gutter-sm py-2 rounded-DEFAULT bg-surface-container-low text-on-surface font-label text-label-sm border border-outline whitespace-nowrap">
           Request change
         </button>
-      </section>
-
-      
-      <section class="flex flex-col gap-gutter-xs">
-        <button id="hold-btn" type="button" class="relative overflow-hidden w-full min-h-14 px-gutter-lg rounded-md bg-primary text-on-primary border border-primary font-headline text-label-lg flex items-center justify-center gap-gutter-sm select-none">
-          <span id="hold-progress" aria-hidden="true" class="absolute inset-y-0 left-0 w-0 bg-accent/30 transition-none"></span>
-          <span class="relative z-10 material-symbols-outlined text-title-lg" aria-hidden="true">pan_tool_alt</span>
-          <span id="hold-label" class="relative z-10">Hold My Place</span>
-        </button>
-        <p id="hold-hint" class="font-body text-body-sm text-on-surface-variant text-center">
-          Travelling today? Press and hold to let your driver know you're coming.
-        </p>
       </section>
 
       

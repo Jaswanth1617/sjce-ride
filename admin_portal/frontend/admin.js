@@ -1371,11 +1371,12 @@ boot();
 
 function officeActions() {
   if (!data.plans) return "";
+  const pressure = data.demand.filter(d => ["near","over","full"].includes(d.risk));
   const pending = data.lateRuns.filter(
     (r) => r.day === data.day && !r.approved && r.boarded,
   );
   return `<div class="line campus-actions">
-    ${btn("calendar", "College calendar", "blue")}${btn("planning", "Bus allocation", "green")}
+    ${btn("calendar", "College calendar", "blue")}${btn("planning", pressure.length ? "Capacity alerts · " + pressure.length : "Bus allocation", pressure.length ? "yellow" : "green")}
     ${data.access.includes("accounts") ? btn("passes", "Bus passes", "lavender") : ""}
     ${btn("late", "Late arrivals" + (pending.length ? " · " + pending.length : ""), pending.length ? "yellow" : "white")}
     ${btn("analytics", "Monthly report", "white")}</div>`;
@@ -1426,13 +1427,15 @@ function editService(day) {
 function allocation() {
   modal(
     "Bus allocation",
-    `<p>Today’s requests and confirmed boardings indicate demand. Drivers confirm actual occupancy.</p>
+    `<p>Before departure, expected demand uses the higher of today’s requests and typical boardings on this weekday (at least two of the past four weeks). Active trips show requests plus confirmed boardings. Drivers confirm occupancy.</p>
     ${
       data.demand
         .map(
           (
             d,
-          ) => `<div class="item"><div class="row"><b>Route ${esc(d.route)} · To ${esc(d.direction)}</b>${tag(d.total + " / " + (d.capacity || "—"), d.capacity && d.total > d.capacity ? "coral" : "blue")}</div>
+          ) => `<div class="item"><div class="row"><b>Route ${esc(d.route)} · To ${esc(d.direction)}</b>${tag(d.expected + " / " + (d.capacity || "—"), ["over","full"].includes(d.risk) ? "coral" : d.risk === "near" ? "yellow" : "blue")}</div>
+      <p>${d.total} requested · ${d.expected} expected${d.historical ? " · Based on past trips" : ""}</p>
+      ${d.capacity ? `<progress style="width:100%;accent-color:${d.expected>=d.capacity?"#b93833":d.risk==="near"?"#d99400":"#188466"}" aria-label="Expected demand" value="${Math.min(d.expected,d.capacity)}" max="${d.capacity}"></progress>` : ""}
       <p>${d.bus ? "Bus " + esc(d.bus) : "No bus assigned"} · ${esc(d.advice)}</p>
       ${d.spare ? `<p>Spare to review · Bus ${esc(d.spare)}</p>` : ""}</div>`,
         )
@@ -1539,8 +1542,26 @@ function passProfile() {
 }
 async function monthly(month = data.day.slice(0, 7)) {
   const report = await api("admin-analytics", { month });
-  const t = report.totals;
+  const t = {...report.totals, ...report.performance};
   const groups = [
+    [
+      ["College service", "Result"],
+      [
+        ["On time by reporting time", t.onTimePct == null ? "—" : t.onTimePct + "%"],
+        ["Missed pickups", t.missed],
+        ["Overcrowding reports", t.crowding],
+        ["Mean first office response", t.responseSeconds == null ? "—" : t.responseSeconds + " s"],
+        ["Emergencies answered", t.responded + " / " + t.incidents],
+      ],
+    ],
+    [
+      ["Route", "Trips", "Delayed trips"],
+      report.delays.map(x => [x.route, x.trips, x.delayed]),
+    ],
+    [
+      ["Day", "Trips", "Boarded", "Utilisation"],
+      report.daily.map(x => [x.day, x.trips, x.boarded, x.utilisation == null ? "—" : x.utilisation + "%"]),
+    ],
     [
       ["Trips", "Measured", "On time", "Late"],
       [[t.trips, t.measured, t.measured - (t.late || 0), t.late || 0]],
@@ -1567,7 +1588,7 @@ async function monthly(month = data.day.slice(0, 7)) {
   modal(
     "Monthly report",
     `<label>Month<input type="month" value="${esc(month)}" id="report-month"></label>
-    <p>Punctuality uses recorded campus arrivals with a reporting time. Boarding totals cover confirmed requests.</p>
+    <p>Punctuality uses recorded campus arrivals with a reporting time. Delays include driver reports and late arrivals, counted once per trip. Utilisation estimates confirmed boardings against current planned capacity for trips with known capacity. Response time measures the first recorded office action on driver emergencies.</p>
     ${groups
       .map(([headers, items]) =>
         table(

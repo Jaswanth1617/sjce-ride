@@ -922,3 +922,39 @@ html[lang="ta"] [data-page="home"] .text-display-lg-mobile {
   grid-row:1 / span 2;
   font-size:25px;
 }
+
+/* Keep the pickup action within reach. Expand still uses the full viewport. */
+[data-page="home"] header + section:not(.mapwide) { height:clamp(165px,29dvh,285px); }
+[data-page="home"] main { gap:12px; padding-top:12px; }
+[data-page="home"] main>div:first-child { display:none; }
+[data-page="home"] main section:first-of-type { gap:10px; padding:14px; }
+[data-page="home"] main section:first-of-type img { width:44px; height:44px; }
+[data-page="home"] main section:first-of-type h1 { font-size:21px; }
+#pickup-progress:not([hidden]) {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  padding:12px 0; margin:0; background:white; border-radius:16px; border:1px solid #dde6e2;
+}
+#pickup-progress li { position:relative; text-align:center; color:#626f69; font-size:12px; line-height:1.35; padding:0 3px; overflow-wrap:anywhere; }
+#pickup-progress li:not(:first-child)::before {
+  content:""; position:absolute; right:calc(50% + 16px); width:calc(100% - 32px); top:12px; border-top:2px dotted #b6c9bd;
+}
+#pickup-progress b { display:grid; place-items:center; margin:0 auto 6px; width:26px; height:26px; border-radius:50%; background:#edf1ef; }
+#pickup-progress .done { color:#123c32; font-weight:700; }
+#pickup-progress .done b { background:#123c32; color:white; }
+#pending { font-weight:700; color:#193454; font-size:16px; }
+#request-list { font-size:14px; color:#334866; }
+#request-list summary { cursor:pointer; padding:5px 0; }
+[data-page="driver"] #ride-view { padding-bottom:104px; }
+[data-page="driver"] #ride-view > div a:nth-child(2) { min-height:44px; font-size:14px; border-width:1px; }
+
+html[lang="ta"] [data-page="live"] main section>div:last-child {
+  flex-wrap:wrap; gap:6px; padding:8px 12px;
+}
+html[lang="ta"] [data-page="live"] main section>div:last-child>div { width:100%; justify-content:space-between; }
+html[lang="ta"] [data-page="driver"] #active-bus-no { font-size:19px; }
+html[lang="ta"] [data-page="driver"] #ride-view > section:nth-of-type(2) button { padding:8px 4px; }
+html[lang="ta"] [data-page="driver"] #ride-view > section:nth-of-type(2) button span:last-child { font-size:14px; }
+html[lang="ta"] [data-page="driver"] #pending { font-size:14px; }
+html[lang="ta"] [data-page="driver"] #ride-view > section:nth-of-type(3) h2 { font-size:16px; }
+html[lang="ta"] [role="tablist"] button { font-size:12px; padding-inline:1px; }
+html[lang="ta"] [data-page="register"] .role-row button { font-size:12px; }

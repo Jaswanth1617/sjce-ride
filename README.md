@@ -14,6 +14,15 @@ The links above open production. This branch has a separate preview. Use synthet
 | Drivers | Ride retains the current trip and check-ins. Profile retains language and sound. The [Android driver build](mobile/README.md) adds optional background GPS. |
 | Transport office | Dashboard includes calendar, allocation, passes, late arrival review and monthly CSV exports. See [office setup](admin_portal/README.md). |
 
+### Daily journeys
+
+- The calendar switches the default direction halfway between the scheduled departures in Indian Standard Time. An exam timetable changes that switch point. A manual choice lasts through the current timetable window. Holidays close pickup and trip starts.
+- **Hold My Place** records a pickup request. The driver notification appears when the request joins a trip. A rider may check in before the driver starts. Check-in and boarding are separate, and requests do not reserve seats.
+- **Ride** uses the bus plan. Drivers without a planned route must choose one before starting. The route selector still supports combined routes.
+- **Bus allocation** flags demand at 90% of planned capacity. Before departure it compares requests with median confirmed boardings on the same weekday over the last four weeks, using history only after two completed runs. A spare is a recommendation for office review. No reassignment is automatic.
+- **Monthly report** and its CSV include measured punctuality, route delays, missed pickups, crowding reports, first emergency response time and estimated daily utilisation. Capacity comes from current plans. Walk-on riders without a confirmed boarding are excluded.
+- Choose Tamil on registration or from Profile. Operator-written notices and unlisted place names retain their original spelling. Voice playback depends on the device.
+
 For a temporary stop change, choose **Request change** on Home, select a listed location and set the dates. A super administrator reviews the request in **Queries & Complaints**. Both trips use the approved stop through the last selected date (IST), then the regular stop returns automatically. Use enrolled accounts in the same workspace for this flow. Practice trips are isolated from the office.
 
 The two portals share [campus rules](student_teacher_driver/campus.py). New tables are created at startup in SQLite and PostgreSQL. Take a backup before upgrading a real database. Preview office and practice data have separate Bus 2.0 storage paths.

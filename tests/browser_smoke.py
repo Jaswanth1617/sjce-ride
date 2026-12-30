@@ -83,6 +83,10 @@ with server.make_server(
 
     try:
         p = tab("student", "22CS1048")
+        if p.locator("#trip-choice span").inner_text() == "Towards home":
+            p.locator("#trip-choice button").click()
+            p.get_by_text("Towards college", exact=True).wait_for()
+        assert p.locator("#hold-btn").bounding_box()["y"] < 700
         snap(p, "home")
         p.get_by_role("button", name="Reminders", exact=True).first.click()
         snap(p, "reminders")
@@ -115,6 +119,7 @@ with server.make_server(
         p.locator("#hold-ready").click()
         p.locator("#manual").click()
         p.get_by_text("Checked in", exact=True).wait_for()
+        assert p.locator("#pickup-progress .done").count() == 2
         snap(p, "hold")
         p.get_by_role("link", name="Support", exact=True).click()
         p.get_by_text("How can we help today?").wait_for()
@@ -173,12 +178,17 @@ with server.make_server(
         f.locator("dialog button").first.click()
         d = tab("driver", "9000000012")
         snap(d, "driver")
-        d.get_by_text("Towards Home", exact=True).click()
-        d.get_by_text("SJCE Campus: 1 requested", exact=False).wait_for()
+        d.locator("#dir-home").click()
+        d.get_by_text("1 pickup request", exact=False).wait_for()
+        d.locator("#request-list summary").click()
+        d.get_by_text("SJCE Campus · 1", exact=False).wait_for()
         d.get_by_text("START TRIP", exact=True).click()
         d.wait_for_url("**/live.html")
         d.locator("body:not(.loading)").wait_for()
         snap(d, "live")
+        d.locator("#tools button").last.click()
+        assert "1 checked in" in d.locator("dialog").inner_text()
+        d.locator("dialog button").first.click()
         a.locator('[data-page="dashboard"]:visible').first.click()
         snap(a, "admin")
         for act in ["calendar", "planning", "passes", "late", "analytics"]:
@@ -204,7 +214,10 @@ with server.make_server(
         a.locator("[data-act=analytics]").click()
         with a.expect_download() as dl:
             a.locator("#csv-export").click()
-        assert "Current capacity" in dl.value.path().read_text()
+        csv = dl.value.path().read_text()
+        for label in ["Current capacity", "On time by reporting time", "Delayed trips",
+                      "Mean first office response", "Overcrowding reports", "Utilisation"]:
+            assert label in csv
         a.locator("dialog [data-act=close]").click()
         a.set_viewport_size({"width": 365, "height": 790})
         snap(a, "office-phone")
@@ -223,6 +236,19 @@ with server.make_server(
         for rider in (p, f):
             rider.get_by_role("link", name="Sign Out", exact=True).click()
             rider.wait_for_url(base + "/")
+        p.evaluate("localStorage.lang='ta'")
+        p.route("**/api/config", lambda route: route.fulfill(json={"signup": True}))
+        p.goto(base + "/views/register.html")
+        p.get_by_text("புதிய கணக்கு", exact=True).wait_for()
+        snap(p, "register-ta")
+        d.locator("#driver-tabs button").last.click()
+        d.locator("#driver-language").click()
+        d.locator("#driver-tabs button").first.click()
+        d.get_by_text("அவசரம்", exact=True).click()
+        assert d.locator("dialog select").input_value() == "Breakdown"
+        d.locator("dialog select").select_option("Delay")
+        assert d.locator("#delay-time").is_visible()
+        snap(d, "emergency-ta")
         assert not errors, errors
     except Exception:
         for i, pg in enumerate(b.contexts):

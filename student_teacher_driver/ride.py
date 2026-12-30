@@ -712,11 +712,13 @@ def snapshot(c, u, direction):
             plan.reverse()
         hold = one(
             c,
-            "SELECT status,stamp FROM holds WHERE day=? AND uid=? AND direction=?",
+            "SELECT status,stamp,trip FROM holds WHERE day=? AND uid=? AND direction=?",
             day,
             u["id"],
             direction,
         )
+        if hold:
+            hold["driverNotified"] = bool(hold.pop("trip") and hold["status"] in ("waiting", "boarded"))
         if hold and hold["status"] == "waiting":
             hold["position"] = one(
                 c,
@@ -856,6 +858,15 @@ def operate(c, token, action, p):
 
     direction = p.get("direction", "college")
     require(direction in ("college", "home"), "Choose a direction.")
+    if action == "state" and p.get("autoDirection") is True:
+        stamp = now()
+        plan = campus.calendar(c, network(c), DAY(stamp))
+        scheduled = campus.service_direction(plan, stamp)
+        period = DAY(stamp) + "/" + scheduled
+        if direction != scheduled and p.get("manualWindow") != period:
+            current = get_trip(c, u, direction)
+            if not current or current["phase"] in ("complete", "ended"):
+                direction = scheduled
     if u["role"] == "driver" and action != "state":
         db.lock_update(c, "driver:" + u["id"])
     t = get_trip(c, u, direction)

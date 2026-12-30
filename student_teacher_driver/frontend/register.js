@@ -7,6 +7,14 @@ async function setupRegistration() {
   const fields = details.elements, code = verify.elements.code;
   const error = $("#signup-error"), resend = $("#resend");
   let role, identity, challenge, proof, timer, busy = false, retryAt = 0;
+  $("header").insertAdjacentHTML("beforeend", '<button class="pill" type="button" id="signup-lang">' + (appLang() === "ta" ? "English" : "தமிழ்") + '</button>');
+  $("#signup-lang").onclick = () => {
+    localStorage.lang = appLang() === "ta" ? "en" : "ta";
+    document.documentElement.lang = appLang();
+    put($("#signup-lang"), appLang() === "ta" ? "English" : "தமிழ்");
+    translatePanel(document.body);
+    selectRole(role);
+  };
   function selectRole(next) {
     role = next;
     all(".role-row button").forEach(b => b.setAttribute("aria-pressed", String(b.value === role)));
@@ -15,16 +23,18 @@ async function setupRegistration() {
     fields.uid.placeholder = "Enter your " + $("#id-copy").textContent.toLowerCase();
     $("footer a").href = "/?role=" + role;
     error.hidden = true;
+    translatePanel(details);
   }
   function stage(index, title, hint) {
     [details, verify, choose].forEach((form, i) => form.hidden = i !== index);
     all(".setup-steps i").forEach((el, i) => el.classList.toggle("done", i <= index));
     put($("#stage"), "Step " + (index + 1) + " of 3");
-    $("h1").lang = "en";
+    $("h1").lang = appLang();
     put($("h1"), title);
     put($("#explain"), hint);
     $("#restart").hidden = index !== 2;
     error.hidden = true;
+    translatePanel(document.body);
     window.scrollTo(0, 0);
     $("h1").focus({preventScroll:true});
   }
@@ -41,6 +51,7 @@ async function setupRegistration() {
     const left = Math.ceil((retryAt - Date.now()) / 1000);
     resend.disabled = busy || left > 0;
     put(resend, left > 0 ? "New OTP in " + left + "s" : "Get new OTP");
+    translatePanel(resend);
     if (left <= 0) clearInterval(timer);
   }
   async function perform(fn) {
@@ -51,7 +62,7 @@ async function setupRegistration() {
     controls.forEach(el => el.disabled = true);
     try { await fn(); }
     catch (e) {
-      put(error, e.message);
+      put(error, appLang() === "ta" ? tamilText(e.message) : e.message);
       error.hidden = false;
       error.scrollIntoView({block:"nearest"});
     } finally {

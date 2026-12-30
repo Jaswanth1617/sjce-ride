@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import math
+import statistics
 import base64
 import io
 import re
@@ -40,6 +41,18 @@ def calendar(c, net, day):
         dayplan.update({k: v for k, v in event.items() if v and k != "day"})
         dayplan["closed"] = bool(event["closed"])
     return dayplan
+
+
+def service_direction(plan, stamp):
+    # Switch halfway between scheduled departures, including exam-day overrides.
+    def minutes(slot):
+        h, m = map(int, slot.split(":")[:2])
+        return 60 * h + m
+
+    local = dt.datetime.fromtimestamp(stamp, ride.IST)
+    morning, evening = minutes(plan.get("college") or "07:00"), minutes(plan.get("home") or "17:00")
+    switch = (morning + evening) / 2 if evening > morning else 720
+    return "home" if local.hour * 60 + local.minute >= switch else "college"
 
 
 def boarding(net, u, direction):
@@ -152,6 +165,7 @@ def enrich(c, u, t, d, net):
     day = d["day"]
     plan = calendar(c, net, day)
     d["service"] = plan
+    d["suggestedDirection"] = service_direction(plan, d["now"])
     d["slots"] = {k: plan.get(k) for k in ("college", "home")}
     if t:
         d["slots"][t["direction"]] = t["slot"]
@@ -226,10 +240,23 @@ def office_view(c, d):
         AND h.status='boarded') AS boarded FROM late_runs l JOIN trips t ON t.id=l.trip
         WHERE l.actual>=l.expected+60 ORDER BY l.actual DESC LIMIT 40""",
     )
-    d["demand"] = demand(c, d)
+    d["demand"] = [] if calendar(c, ride.network(c), d["day"])["closed"] else demand(c, d)
 
 
 def demand(c, d):
+    # Compare the same weekday in the previous four weeks. Omit non-service days.
+    day = dt.date.fromisoformat(d["day"])
+    dates = [str(day - dt.timedelta(weeks=i)) for i in range(1, 5)]
+    history = {}
+    for r in rows(c, """SELECT a.route,a.direction,a.day,count(h.id) riders
+          FROM claims a JOIN trips t ON t.id=a.trip
+          LEFT JOIN holds h ON h.trip=t.id AND h.route=a.route AND h.status='boarded'
+          WHERE a.day IN (?,?,?,?) AND t.phase='ended'
+          GROUP BY a.route,a.direction,a.day""", *dates):
+        history.setdefault((r["route"], r["direction"]), []).append(r["riders"])
+    completed = {(x["route"], x["direction"]) for x in rows(c,
+        """SELECT a.route,a.direction FROM claims a JOIN trips t ON a.trip=t.id
+           WHERE a.day=? AND t.ended IS NOT NULL""", d["day"])}
     alerts = []
     for direction in ("college", "home"):
         active = {
@@ -253,19 +280,30 @@ def demand(c, d):
                 and h["route"] in routes
                 and h["status"] in ("waiting", "boarded")
             )
-            if not total and not trip:
+            if (route, direction) in completed:
+                continue
+            samples = [history.get((r, direction), []) for r in routes]
+            forecast = sum(math.ceil(statistics.median(v)) for v in samples if len(v) >= 2)
+            if not total and not trip and not forecast:
                 continue
             bus = trip["bus"] if trip else plan and plan["bus"]
             cap = plan and plan["capacity"]
+            expected = total if trip else max(total, forecast)
+            risk = "unknown" if not cap else "normal"
             advice = "Set capacity" if not cap else "Within planned capacity"
             if trip and trip["capacity"] == "Full":
+                risk = "full"
                 advice = "Full · review spare bus"
-            elif cap and total > cap:
-                advice = f"Extra capacity needed · {total-cap} riders"
-            elif cap and total * 3 < cap:
+            elif cap and expected > cap:
+                risk = "over"
+                advice = f"Extra capacity needed · {expected-cap} riders"
+            elif cap and expected * 10 >= cap * 9:
+                risk = "near"
+                advice = "Nearly full · monitor requests" if expected < cap else "At capacity · review spare bus"
+            elif cap and expected * 3 < cap:
                 advice = "Low demand · review shared route"
             spare = None
-            if (cap and total > cap) or (trip and trip["capacity"] == "Full"):
+            if (cap and expected >= cap) or risk == "full":
                 idle = [
                     b
                     for b in d["plans"]
@@ -290,11 +328,15 @@ def demand(c, d):
                     bus=bus,
                     capacity=cap,
                     total=total,
+                    expected=expected,
+                    historical=bool(not trip and forecast > total),
+                    risk=risk,
                     advice=advice,
                     spare=spare,
                 )
             )
-    return alerts
+    priority = ["over", "full", "near", "unknown", "normal"]
+    return sorted(alerts, key=lambda x: priority.index(x["risk"]))
 
 
 def photo_data(value):
@@ -494,6 +536,37 @@ def analytics(c, month):
         str(start),
         str(end),
     )
+    daily = rows(c, """SELECT t.day,count(*) trips,
+            sum(COALESCE(h.n,0)) boarded,sum(p.capacity) planned,
+            sum(CASE WHEN p.capacity IS NOT NULL THEN COALESCE(h.n,0) ELSE 0 END) tracked
+        FROM trips t LEFT JOIN bus_plans p ON p.bus=t.bus
+        LEFT JOIN (SELECT trip,count(*) n FROM holds WHERE status='boarded' AND day>=? AND day<? GROUP BY trip) h
+        ON h.trip=t.id WHERE t.day>=? AND t.day<? GROUP BY t.day ORDER BY t.day DESC""",
+        str(start), str(end), str(start), str(end))
+    for row in daily:
+        row["boarded"] = int(row["boarded"])
+        tracked = int(row.pop("tracked"))
+        row["utilisation"] = round(100 * tracked / row["planned"]) if row["planned"] else None
+    delays = rows(c, """SELECT a.route,count(DISTINCT a.trip) trips,
+            count(DISTINCT CASE WHEN l.actual>=l.expected+60 OR r.id IS NOT NULL THEN a.trip END) delayed
+        FROM claims a LEFT JOIN late_runs l ON l.trip=a.trip
+        LEFT JOIN reports r ON r.trip=a.trip AND r.kind='Delay'
+        WHERE a.day>=? AND a.day<? GROUP BY a.route ORDER BY delayed DESC,a.route""",
+        str(start), str(end))
+    incidents = rows(c, """SELECT r.id,r.created,min(o.created) responded
+        FROM reports r JOIN users u ON u.id=r.uid LEFT JOIN office_log o ON o.report=r.id
+        AND o.action IN ('Acknowledge','Verify','Assistance','Dispatch','Resolve')
+        WHERE u.role='driver' AND r.kind NOT IN ('Delay','Overcrowding')
+        AND r.created>=? AND r.created<? GROUP BY r.id,r.created""", a, b)
+    seconds = [max(0, x["responded"] - x["created"]) for x in incidents if x["responded"] is not None]
+    performance = dict(
+        onTimePct=round(100 * (totals["measured"]-totals["late"]) / totals["measured"]) if totals["measured"] else None,
+        missed=sum(x["missed"] for x in by_route),
+        crowding=sum(x["total"] for x in reports if x["kind"] == "Overcrowding"),
+        responseSeconds=round(statistics.mean(seconds)) if seconds else None,
+        responded=len(seconds), incidents=len(incidents),
+    )
     return dict(
+        daily=daily, delays=delays, performance=performance,
         month=month, totals=totals, routes=by_route, reports=reports, fleet=fleet
     )

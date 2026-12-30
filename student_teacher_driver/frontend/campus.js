@@ -99,6 +99,7 @@ async function showPass() {
     const stale = elapsed > 12000 || !$("#offline").hidden;
     const badge = $(".ride-id-top span", panel);
     put(badge, stale ? "Offline" : pass.status);
+    translatePanel(panel);
     badge.classList.toggle("pass-inactive", stale || !pass.eligible);
     put(
       $(".pass-clock span", panel),
@@ -169,6 +170,7 @@ async function requestStop() {
         ? days + (days === 1 ? " day" : " days") + " · Pickup and return · IST"
         : "Choose an end date on or after the start.",
     );
+    translatePanel(form);
   };
   startDay.onchange = () => {
     if (endDay.value < startDay.value) endDay.value = startDay.value;
@@ -270,6 +272,28 @@ function incidentPanel() {
     .join("");
 }
 
+function pickupProgress(host, before = null) {
+  let bar = $("#pickup-progress");
+  if (!bar) {
+    bar = document.createElement("ol");
+    bar.id = "pickup-progress";
+    bar.setAttribute("aria-label", riderTamil("Pickup progress","பயண நிலை"));
+    host.insertBefore(bar, before);
+  }
+  const done = D.hold?.status === "boarded";
+  bar.hidden = !done && D.hold?.status !== "waiting";
+  if (bar.hidden) return;
+  const steps = [
+    [true, riderTamil("Requested","கோரப்பட்டது")],
+    [D.hold.driverNotified, riderTamil("Driver notified","ஓட்டுநருக்கு தகவல்")],
+    [!!D.checkin || done, riderTamil("At stop","நிறுத்தத்தில்")],
+    [done, riderTamil("Boarded","ஏறியாச்சு")],
+  ];
+  const html = steps.map(([ok, name], i) =>
+    `<li class="${ok ? "done" : ""}"><b>${ok ? "✓" : i + 1}</b>${name}</li>`).join("");
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+}
+
 function homeTools(held) {
   const tools = $("#ride-tools") || document.createElement("div");
   if (!tools.id) {
@@ -296,14 +320,14 @@ function homeTools(held) {
     info = document.createElement("div");
     info.id = "journey-note";
     info.className = "stack";
-    $("main>section").after(info);
+    $("#hold-btn").parentElement.after(info);
   }
   let html = incidentPanel();
   if (D.late) html += lateCard(D.late);
   if (D.service.label)
-    html += `<div class="ride-note">${ic("calendar_month")}${esc(D.service.label)} · ${D.service.closed ? "No service today" : "Reporting by " + esc(D.service.reporting)}</div>`;
+    html += `<div class="ride-note">${ic("calendar_month")}${esc(D.service.label)} · ${D.service.closed ? "No service today" : dir === "college" && D.service.reporting ? "Reporting by " + esc(D.service.reporting) : riderTamil("Return ","வீட்டிற்கு ") + esc(D.slots[dir])}</div>`;
   if (dir === "home" && !D.service.closed)
-    html += `<div class="ride-note">${ic("directions_bus")}Board at ${esc(D.boarding)}${D.parking?.bay ? " · " + esc(D.parking.bay) : ""}</div>`;
+    html += `<div class="ride-note">${ic("directions_bus")}${riderTamil("Board at ", "ஏறும் இடம் ")}${esc(localStop(D.boarding))}${D.parking?.bay ? " · " + esc(D.parking.bay) : ""}</div>`;
   const walk = D.prefs.walk,
     i = path.indexOf(D.boarding),
     eta = T?.eta[i];
@@ -320,9 +344,9 @@ function homeTools(held) {
     html +=
       '<div class="ride-note">' +
       ic("schedule") +
-      "Campus ETA · " +
+      riderTamil("Campus ETA · ", "கல்லூரி வருகை · ") +
       fmt(arrival) +
-      (cutoff && arrival > cutoff ? " · May be late" : "") +
+      (cutoff && arrival > cutoff ? riderTamil(" · May be late", " · தாமதமாகலாம்") : "") +
       "</div>";
   }
   if (
@@ -332,7 +356,7 @@ function homeTools(held) {
     !["boarded", "skipped"].includes(D.hold?.status)
   ) {
     const leave = eta - walk - 2;
-    html += `<button id="walk-time" class="ride-note">${ic("directions_walk")}<span>${walk ? (leave > 0 ? "Leave in " + leave + " min" : "Leave now") + " · " + walk + " min walk + 2 min buffer" : "Set walking time for departure guidance"}</span></button>`;
+    html += `<button id="walk-time" class="ride-note">${ic("directions_walk")}<span>${walk ? riderTamil((leave > 0 ? "Leave in " + leave + " min" : "Leave now") + " · " + walk + " min walk + 2 min buffer", (leave > 0 ? leave + " நிமிடங்களில் புறப்படுக" : "இப்போது புறப்படுக") + " · நடை " + walk + " நிமிடம் + 2 நிமிடங்கள்") : "Set walking time for departure guidance"}</span></button>`;
   }
   if (held && !D.checkin)
     html +=

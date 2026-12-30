@@ -377,6 +377,75 @@ class OfficeTests(unittest.TestCase):
             self.assertEqual(report["totals"], dict(trips=1, measured=1, late=1))
             self.assertEqual(report["routes"][0]["boarded"], 1)
 
+            self.assertEqual(report["performance"]["onTimePct"], 0)
+            self.assertEqual(report["delays"][0]["delayed"], 1)
+            self.assertIsNone(report["daily"][0]["utilisation"])
+
+    def test_scheduled_direction_and_manual_choice(self):
+        import datetime as dt
+
+        day = ride.DAY(ride.now() - 86400)
+        def at(hour):
+            local = dt.datetime.fromisoformat(day + f"T{hour:02}:00:00")
+            return patch.object(ride, "now", return_value=int(local.replace(tzinfo=ride.IST).timestamp()))
+
+        with at(7):
+            self.call("a", "admin-calendar", label="Exam", day=day, college="06:00",
+                      reporting="07:30", home="12:00")
+            self.assertEqual(self.call("d", "state", autoDirection=True)["direction"], "college")
+        with at(10):
+            self.assertEqual(self.call("f", "state", autoDirection=True)["direction"], "home")
+            self.assertEqual(self.call("s", "state", direction="college")["direction"], "college")
+            self.call("a", "admin-calendar", label="Holiday", day=day, closed=True)
+            self.assertTrue(self.call("s", "state", autoDirection=True)["service"]["closed"])
+            self.assertEqual(self.call()["demand"], [])
+
+    def test_request_progress_and_cancel(self):
+        hold = self.call("s", "pickup", status="waiting")["hold"]
+        self.assertFalse(hold["driverNotified"])
+        self.call("s", "ready", method="manual")
+        driver = self.call("d", "start", bus="12", routes=["04"])
+        self.assertTrue(self.call("s", "state")["hold"]["driverNotified"])
+        self.assertEqual(driver["readyCounts"]["Perumbakkam"], 1)
+        self.call("s", "pickup", status="cancelled")
+        self.assertFalse(self.call("s", "state")["hold"]["driverNotified"])
+        self.assertEqual(self.call("d", "state")["readyCounts"], {})
+
+    def test_historical_pressure_and_demand_floor(self):
+        self.call("a","admin-plan",bus="12", route="04", capacity=1, bay="B")
+        for weeks in (1, 2):
+            with patch.object(ride, "now", return_value=ride.now() - 604800 * weeks):
+                self.call("s", "pickup", status="waiting")
+                self.call("f", "pickup", status="waiting")
+                t = self.call("d","start",bus="12",routes=["04"])["trip"]
+                for idx in range(5):
+                    self.call("d","arrive",trip=t["id"],idx=idx)
+                    if idx < 4:
+                        self.call("d","depart",trip=t["id"],idx=idx,boarded=True)
+                self.call("d","end",trip=t["id"],idx=4,empty=True)
+        forecast = self.call()["demand"][0]
+        self.assertEqual((forecast["expected"], forecast["total"], forecast["risk"]), (2, 0, "over"))
+        self.assertTrue(forecast["historical"])
+        self.call("s", "pickup", status="waiting")
+        self.call("d","start",bus="12",routes=["04"])
+        live = self.call()["demand"][0]
+        self.assertEqual((live["expected"], live["risk"]), (1, "near"))
+        self.assertFalse(live["historical"])
+
+    def test_monthly_response_and_overcrowding(self):
+        self.call("a","admin-plan",bus="12", route="04", capacity=40, bay="B")
+        fixtures.trip()
+        self.call("s", "report", kind="Overcrowding", details="Crowded")
+        with ride.database() as c:
+            c.execute("UPDATE reports SET created=created-60 WHERE id=3")
+        self.change(3, 0, "Acknowledge")
+        report = self.call("a", "admin-analytics", month=ride.DAY(ride.now())[:7])
+        self.assertEqual(report["performance"]["crowding"], 1)
+        self.assertEqual(report["performance"]["responded"], 1)
+        self.assertGreaterEqual(report["performance"]["responseSeconds"], 60)
+        self.assertEqual(report["daily"][0]["utilisation"], 0)
+        self.assertEqual(report["delays"][0]["delayed"], 1)
+
     def test_digital_pass_identity_and_access(self):
         day = ride.DAY(ride.now())
         self.call(
