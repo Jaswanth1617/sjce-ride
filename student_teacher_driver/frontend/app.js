@@ -162,6 +162,7 @@ async function login() {
     .replace("Faculty Portal", "Driver Portal");
   const select = (i) => {
     role = roles[i];
+    $("#signup-link").href = url("register") + "?role=" + role;
     $("#role-slider").style.transform = `translateX(${i * 100}%)`;
     roles.forEach((r, j) => {
       $("#panel-" + r).hidden = i !== j;
@@ -209,11 +210,13 @@ async function login() {
         });
         store.clear();
         store.token = data.token;
+        if (["en", "ta"].includes(data.language)) localStorage.lang = data.language;
         location.replace(url(r === "driver" ? "driver" : "home"));
       });
     };
   });
-  select(0);
+  $("#signup-entry").hidden = !config.signup;
+  select(Math.max(0, roles.indexOf(new URLSearchParams(location.search).get("role"))));
   window.addEventListener("hashchange", checkActivation);
   checkActivation();
 }
@@ -379,6 +382,7 @@ const appLang = () =>
   LANG_ORDER.includes(localStorage.lang) ? localStorage.lang : "en";
 const trLang = (en, ta, hi, lang = appLang()) =>
   lang === "ta" ? ta : lang === "hi" ? (hi ?? en) : en;
+const riderTamil = (en, ta) => appLang() === "ta" ? ta : en;
 const nextAppLang = () =>
   LANG_ORDER[(LANG_ORDER.indexOf(appLang()) + 1) % LANG_ORDER.length];
 const voiceEnabledMsg = (lang = appLang()) =>
@@ -676,7 +680,7 @@ const statusGPS = () =>
     ? "GPS · " + (D.now - T.gps) + "s ago"
     : T?.gps
       ? "Last GPS · " + fmt(T.gps)
-      : "Scheduled route";
+      : riderTamil("Scheduled route", "திட்டமிட்ட பயணம்");
 function draw(host, stops, padding = [35, 54]) {
   if (!map) {
     const div = document.createElement("div");
@@ -804,10 +808,10 @@ function nav() {
     put(
       lines[0],
       U.role === "teacher"
-        ? "Faculty portal"
+        ? riderTamil("Faculty portal", "ஆசிரியர் பகுதி")
         : dir === "college"
-          ? "Morning pickup"
-          : "Journey home",
+          ? riderTamil("Morning pickup", "காலைப் பயணம்")
+          : riderTamil("Journey home", "வீடு திரும்பும் பயணம்"),
     );
     put(lines[1], U.name);
   }
@@ -817,7 +821,7 @@ function rider() {
   path = T?.path || D.plan;
   const j = path.indexOf(U.stop),
     n = T ? j - T.idx : null,
-    bus = T ? "Bus " + T.bus : "Route " + U.route,
+    bus = T ? riderTamil("Bus ", "பேருந்து ") + T.bus : riderTamil("Route ", "வழித்தடம் ") + U.route,
     eta = T?.eta[j];
   const pickupIndex = path.indexOf(D.boarding);
   const remaining = T ? pickupIndex - T.idx : null;
@@ -831,7 +835,7 @@ function rider() {
     held = status === "waiting",
     disabled = closed || T?.capacity === "Full";
   const away = !T
-    ? "Awaiting driver"
+    ? riderTamil("Awaiting driver", "ஓட்டுநருக்காகக் காத்திருக்கிறது")
     : T.phase === "ended"
       ? "Trip ended"
       : n < 0
@@ -850,7 +854,7 @@ function rider() {
       boarded: "Boarded",
       expired: "Pickup closed",
       missed: "Stop skipped",
-    }[status] || "Hold My Place";
+    }[status] || riderTamil("Hold My Place", "எனக்காகக் காத்திருங்கள்");
   const result = eta != null ? (eta === 0 ? "Here" : eta + " min") : "—";
   const time =
     eta != null
@@ -862,6 +866,7 @@ function rider() {
   const pref = D.prefs,
     save = () => update("prefs", { prefs: pref });
   if (page === "home") {
+    const tamil = appLang() === "ta";
     const host = $("header+section");
     if (!ready) {
       $("svg", host).remove();
@@ -886,11 +891,11 @@ function rider() {
       : "#dc9f1b";
     put(
       $("#trip-choice span"),
-      dir === "college" ? "Towards college" : "Towards home",
+      dir === "college" ? riderTamil("Towards college", "கல்லூரிக்கு") : riderTamil("Towards home", "வீட்டிற்கு"),
     );
     put(
       $("#trip-choice button"),
-      dir === "college" ? "Switch to home trip" : "Switch to college trip",
+      dir === "college" ? riderTamil("Switch to home trip", "வீட்டுப் பயணம்") : riderTamil("Switch to college trip", "கல்லூரிப் பயணம்"),
     );
     bind($("#trip-choice button"), () => {
       store.dir = dir === "college" ? "home" : "college";
@@ -903,7 +908,7 @@ function rider() {
     put($("h1", info), bus);
     put(
       $("h1+span", info),
-      dir === "college" ? "Morning Route" : "Evening Route",
+      dir === "college" ? riderTamil("Morning Route", "காலைப் பயணம்") : riderTamil("Evening Route", "மாலைப் பயணம்"),
     );
     const right = info.lastElementChild.children;
     put(
@@ -912,11 +917,11 @@ function rider() {
         ? T.fresh
           ? "Estimated arrival"
           : "Route estimate"
-        : "Scheduled start",
+        : riderTamil("Scheduled start", "புறப்படும் நேரம்"),
     );
     put(right[1], D.service.closed ? "—" : T ? result : D.slots[dir]);
     put(right[2], D.service.closed ? "No service" : away);
-    put(low.children[0].lastElementChild, U.stop);
+    put(low.children[0].lastElementChild, tamil ? localStop(U.stop) : U.stop);
     put(
       low.children[1].lastElementChild,
       D.service.closed ? "—" : T ? time : D.slots[dir],
@@ -929,15 +934,19 @@ function rider() {
           ? "Finished"
           : T?.capacity === "Not reported"
             ? "In service"
-            : T?.capacity || "Scheduled",
+            : T?.capacity || riderTamil("Scheduled", "திட்டமிட்டது"),
     );
-    put($("h2", assigned), U.stop);
+    put($("h2", assigned), tamil ? localStop(U.stop) : U.stop);
+    if (tamil) {
+      put($("button", assigned), "மாற்றம் கோருக");
+      put($("div div span:last-child", assigned), "கல்லூரி ஒதுக்கிய நிறுத்தம்");
+    }
     put(
       $("h2+span", assigned),
-      "Route " +
+      riderTamil("Route ", "வழித்தடம் ") +
         U.route +
         " • " +
-        (dir === "college" ? "Pickup" : "Drop-off") +
+        (dir === "college" ? riderTamil("Pickup", "ஏறும் இடம்") : riderTamil("Drop-off", "இறங்கும் இடம்")) +
         (D.temporaryStop ? " · Until " + prettyDay(D.temporaryStop.until) : ""),
     );
     bind($("button", assigned), requestStop);
@@ -967,13 +976,13 @@ function rider() {
             : "Bus full"
           : dir === "home"
             ? "Confirm boarding on campus for your journey home."
-            : "Confirm attendance at your assigned stop.",
+            : riderTamil("Confirm attendance at your assigned stop.", "உங்கள் நிறுத்தத்தில் வருகையை உறுதிசெய்யவும்."),
     );
-    timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} journey</h2><div>${path
+    timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} ${riderTamil("journey", "பயணம்")}</h2><div>${path
       .map((s, i) => {
         const current = T && i === T.idx && T.phase !== "ended",
           past = T && (i < T.idx || T.phase === "ended");
-        return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? "Your stop" : i === path.length - 1 ? "Destination" : "Scheduled"}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
+        return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(tamil ? localStop(s) : s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? riderTamil("Your stop", "உங்கள் நிறுத்தம்") : i === path.length - 1 ? riderTamil("Destination", "இலக்கு") : riderTamil("Scheduled", "திட்டமிட்டது")}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
       })
       .join("")}</div>`;
     homeTools(held);
@@ -1889,10 +1898,12 @@ function render() {
   ready = true;
 }
 async function boot() {
-  if (page === "login") await login();
+  if (page === "register") await setupRegistration();
+  else if (page === "login") await login();
   else if (["gps", "language"].includes(page)) onboarding();
   else {
     if (!store.token) return location.replace("/");
+    document.documentElement.lang = appLang();
     await update();
     if (page === "live") {
       setInterval(tick, 500);

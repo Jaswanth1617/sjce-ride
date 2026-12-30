@@ -187,7 +187,7 @@ class LivePostgresTests(unittest.TestCase):
         self.addCleanup(index._ensure_pg_init.cache_clear)
         result = migrator.migrate(source)
         self.assertEqual(result["source_counts"], result["postgres_counts"])
-        self.assertEqual(len(result["source_counts"]), 24)
+        self.assertEqual(len(result["source_counts"]), 25)
         self.assertEqual(result["mismatches"], [])
         self.assertTrue(server.local_health()["storage"])
 
@@ -215,6 +215,19 @@ class LivePostgresTests(unittest.TestCase):
             self.assertTrue(status[0].startswith("200"))
             self.assertIn(b'"database": "postgres"', b"".join(health))
             self.assertEqual(call("state", student)["user"]["id"], "22CS1048")
+            with ride.database() as c:
+                c.execute("""INSERT INTO signup_roster(uid,role,phone,name,route,stop,test_only)
+                    VALUES('PRE901','student','0000000201','New student','04','Perumbakkam',1)""")
+            fields = dict(role="student", id="PRE901", phone="0000000201")
+            challenge = call("signup-request", **fields)
+            proof = call("signup-verify", challenge=challenge["challenge"],
+                         code=challenge["previewCode"], **fields)
+            password = "Private test password"
+            signed = call("signup-complete", proof=proof["proof"], language="ta",
+                          password=password, confirm=password, **fields)
+            self.assertEqual(call("state", signed["token"])["user"]["stop"], "Perumbakkam")
+            call("logout", signed["token"])
+            self.assertEqual(call("login", password=password, **fields)["language"], "ta")
         rider = call("state", student)
         self.assertEqual(rider["user"]["role"], "student")
         self.assertEqual(rider["trip"]["bus"], "12")

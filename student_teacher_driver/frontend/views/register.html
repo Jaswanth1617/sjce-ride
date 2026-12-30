@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SJCE Ride · Register</title>
+  <link rel="stylesheet" href="/views/login.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/views/register.css">
+  <script defer src="/register.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body data-page="register" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="signup-wrap">
+    <header>
+      <img src="/assets/898418.png" width="60" height="60" alt="">
+      <div><strong class="font-headline">SJCE Ride</strong><small>St Joseph's College Of Engineering</small></div>
+    </header>
+    <main>
+      <div class="setup-steps" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p id="stage" class="font-label"></p>
+      <h1 tabindex="-1" class="font-headline"></h1>
+      <p id="explain"></p>
+      <form id="details" class="panel">
+        <div class="role-row" role="group" aria-label="Choose your role">
+          <button type="button" value="student">Student</button>
+          <button type="button" value="teacher">Teacher</button>
+          <button type="button" value="driver">Driver</button>
+        </div>
+        <label id="id-field"><span id="id-copy">Register number</span>
+          <input name="uid" class="field" required autocomplete="username" maxlength="32" autocapitalize="characters" spellcheck="false">
+        </label>
+        <label>College-registered phone number
+          <input name="phone" type="tel" class="field" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile number" pattern="[0-9]{10}" maxlength="10" required>
+        </label>
+        <label>Create password
+          <span class="secret"><input type="password" name="password" class="field" autocomplete="new-password" placeholder="At least 15 characters" required minlength="15" maxlength="128">
+          <button type="button" id="reveal" aria-label="Show passwords"><span class="material-symbols-outlined">visibility</span></button></span>
+        </label>
+        <label>Confirm password
+          <input type="password" name="confirm" class="field" autocomplete="new-password" placeholder="Re-enter your password" required minlength="15" maxlength="128">
+        </label>
+        <button class="action dark" type="submit">Get OTP <span class="material-symbols-outlined">arrow_forward</span></button>
+      </form>
+      <form id="verify" class="panel" hidden>
+        <div class="test-code"><span>Preview OTP · No SMS sent</span><strong id="example"></strong></div>
+        <label>One-time password
+          <input type="text" class="field" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="000000">
+        </label>
+        <button type="submit" class="action dark">Verify OTP</button>
+        <div class="options"><button type="button" id="edit">Edit details</button><button type="button" id="resend">Get new OTP</button></div>
+      </form>
+      <form id="choose" class="panel" hidden>
+        <fieldset>
+          <legend class="sr-only">Select a language</legend>
+          <label><span lang="ta">தமிழ்</span><input type="radio" name="language" value="ta" required></label>
+          <label><span>English</span><input type="radio" name="language" value="en" required></label>
+        </fieldset>
+        <button type="submit" class="action dark">Enter SJCE Ride</button>
+      </form>
+      <p id="signup-error" role="alert" hidden></p>
+      <button type="button" id="restart" hidden>Restart registration</button>
+    </main>
+    <footer>Already registered? <a href="/">Sign in</a></footer>
+  </div>
+</body>
+</html>

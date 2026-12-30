@@ -903,3 +903,22 @@ dialog .stack {
 #stop-request [role="alert"]:empty {
   display: none;
 }
+/* Provide Tamil glyphs when the Latin display fonts have no Tamil coverage. */
+html[lang="ta"] body :is(.font-body,.font-label,.font-headline,.pill,.action,.small,.ride-nav a,.waypoint) {
+  font-family: "Noto Sans Tamil", "Tamil Sangam MN", Latha, sans-serif;
+  letter-spacing: normal;
+  line-height: 1.55;
+}
+html[lang="ta"] .ride-nav a {font-size:11px;text-align:center}
+html[lang="ta"] [data-page="home"] main section:first-of-type>div:first-child>div:last-child {
+  display:grid;
+  width:100%;
+  grid-template-columns:1fr auto;
+  text-align:left;
+  align-items:center;
+}
+html[lang="ta"] [data-page="home"] .text-display-lg-mobile {
+  grid-column:2;
+  grid-row:1 / span 2;
+  font-size:25px;
+}

@@ -75,3 +75,22 @@ CREATE TABLE IF NOT EXISTS stop_changes(
  decision TEXT NOT NULL DEFAULT 'Pending' CHECK(decision IN ('Pending','Approved','Declined')),
  CHECK(start_day<=end_day));
 CREATE INDEX IF NOT EXISTS rider_changes ON stop_changes(uid,decision,start_day,end_day);
+
+CREATE TABLE IF NOT EXISTS signup_roster (
+  uid TEXT PRIMARY KEY,
+  role TEXT NOT NULL CHECK(role IN ('student','teacher','driver')),
+  phone TEXT NOT NULL,
+  name TEXT NOT NULL,
+  route TEXT,
+  stop TEXT,
+  bus TEXT,
+  test_only INTEGER NOT NULL DEFAULT 0 CHECK(test_only IN (0,1)),
+  challenge TEXT,
+  code_hash TEXT,
+  sent_at BIGINT NOT NULL DEFAULT 0,
+  expires BIGINT NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  proof TEXT,
+  language TEXT CHECK(language IN ('ta','en')),
+  registered_at BIGINT
+);

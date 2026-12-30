@@ -45,6 +45,11 @@ TABLES = [
             "prefs",
         ],
     ),
+    ("signup_roster", [
+        "uid", "role", "phone", "name", "route", "stop", "bus", "test_only",
+        "challenge", "code_hash", "sent_at", "expires", "attempts", "proof",
+        "language", "registered_at",
+    ]),
     ("codes", ["email", "digest", "expires", "attempts"]),
     ("sessions", ["token", "uid", "expires", "created", "ip", "device"]),
     ("administrators", ["uid", "scope", "secret", "last_code"]),

@@ -7,7 +7,7 @@ from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
 from shared import db, security, push
-from student_teacher_driver import ride
+from student_teacher_driver import ride, enrollment
 from student_teacher_driver.ride import (
     ROOT,
     require,
@@ -158,6 +158,7 @@ def auth(action, p, ip="", user_agent=""):
         require(user["active"] == 1, "This account is awaiting college approval.", 403)
         token = secrets.token_urlsafe(32)
         auth_error = None
+        saved = None
         with database() as c:
             if role == "admin":
                 from admin_portal import admin
@@ -176,6 +177,8 @@ def auth(action, p, ip="", user_agent=""):
                     )
                     auth_error = exc
             if auth_error is None:
+                if role != "admin" and enrollment.enabled():
+                    saved = one(c, "SELECT language FROM signup_roster WHERE uid=? AND registered_at IS NOT NULL", uid)
                 security.clear_auth_failures(c, lock_key)
                 c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
                 device = security.parse_device(user_agent)
@@ -188,7 +191,10 @@ def auth(action, p, ip="", user_agent=""):
                 )
         if auth_error is not None:
             raise auth_error
-        return dict(token=token, role=role)
+        result = dict(token=token, role=role)
+        if saved:
+            result["language"] = saved["language"]
+        return result
     email = security.clean_text(p.get("email"), 5, 160, allow_newlines=False)
     domain = os.getenv("RIDE_DOMAIN", "").lower()
     require(
@@ -288,7 +294,10 @@ def api(action, p, env):
         for k in ("RIDE_DOMAIN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
     )
     if action == "config":
-        return dict(registration=registration)
+        return dict(registration=registration, signup=enrollment.enabled())
+    if action in ("signup-request", "signup-verify", "signup-complete"):
+        throttle(ip, bucket="enrollment")
+        return enrollment.handle(action, p, ip, env.get("HTTP_USER_AGENT", ""))
     if action in ("setup", "activate"):
         from admin_portal import office
 

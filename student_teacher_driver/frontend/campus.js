@@ -9,10 +9,10 @@ function rideNav() {
   nav.classList.add("ride-nav");
   nav.setAttribute("aria-label", "Ride navigation");
   const links = [
-    ["home", "home", "Home"],
-    ["pass", "badge", "Bus pass"],
-    ["support", "support_agent", "Support"],
-    ["profile", "person", "Profile"],
+    ["home", "home", riderTamil("Home", "முகப்பு")],
+    ["pass", "badge", riderTamil("Bus pass", "பயண அட்டை")],
+    ["support", "support_agent", riderTamil("Support", "உதவி")],
+    ["profile", "person", riderTamil("Profile", "சுயவிவரம்")],
   ];
   nav.innerHTML = links
     .map(
@@ -276,10 +276,10 @@ function homeTools(held) {
     tools.id = "ride-tools";
     $("#route-timeline").before(tools);
     tools.innerHTML = `<div class="ride-tools">${[
-      ["route", "Route"],
-      ["alarm", "Reminders"],
-      ["local_parking", "Find bus"],
-      ["calendar_month", "Calendar"],
+      ["route", riderTamil("Route", "வழித்தடம்")],
+      ["alarm", riderTamil("Reminders", "நினைவூட்டல்")],
+      ["local_parking", riderTamil("Find bus", "பேருந்து")],
+      ["calendar_month", riderTamil("Calendar", "நாட்காட்டி")],
     ]
       .map(([s, label]) => `<button class="pill">${ic(s)}${label}</button>`)
       .join("")}</div>`;

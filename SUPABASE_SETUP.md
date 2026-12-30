@@ -15,6 +15,14 @@ Use the separate `sjce-ride-integeration` Vercel project for previews from the `
 
 The preview has its own test accounts and transport network. To upgrade the original 16-table preview, run [the Bus 2.0 upgrade](scripts/upgrade_bus2_preview.sql) once in a transaction as the schema owner before deploying. It adds eight tables with row security and grants the existing preview role access. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep production credentials and data separate from the preview.
 
+### Testing registration
+
+For the existing private preview, apply [the registration migration](scripts/signup_preview.sql) once as the schema owner. Use only synthetic, unclaimed roster records marked `test_only=1`. Provide the role, ID, name and a ten-digit fictional phone beginning with seven zeros. Riders need a route and stop already present in the network. Drivers use the phone as their ID and need an authorized bus.
+
+Open **New user? Register** in the `integeration` preview. The screen displays a six-digit test code. It expires after five minutes or five failed attempts. A new request invalidates the previous code. After verification, choose Tamil or English to create a session. Registered IDs cannot be claimed again.
+
+The simulated code does not verify phone ownership. Keep real phone numbers out of this preview. Production needs a trusted college roster and a real SMS verification provider before enabling self-registration.
+
 ## Fresh installation
 
 Run `python server.py --open` after configuring a private `RIDE_SETUP_KEY` of at least 32 random characters. Set up the first administrator at [local setup](http://127.0.0.1:8765/admin#setup) and follow the [office guide](admin_portal/README.md). The database starts empty. Optional email registration requires the domain and SMTP settings in the [server guide](shared/README.md).
@@ -36,7 +44,7 @@ The [migration tool](scripts/migrate_sqlite_to_postgres.py) expects a SQLite fil
    python scripts/migrate_sqlite_to_postgres.py --sqlite data/college.sqlite3
    ```
 
-4. Verify the counts and test a sign-in, a pickup, the fleet map and the Security Center before switching production traffic. The tool reads a consistent backup and checks foreign keys, row counts and generated IDs. It handles all 24 tables, including activation records, routes, lockouts and audit events. Older source tables can omit newly added columns. A nonempty target is refused by default. The optional `--allow-existing` skips conflicting rows and permits different counts. Use it only after reviewing conflicts.
+4. Verify the counts and test a sign-in, a pickup, the fleet map and the Security Center before switching production traffic. The tool reads a consistent backup and checks foreign keys, row counts and generated IDs. It handles all 25 tables, including activation records, routes, lockouts and audit events. Older source tables can omit newly added columns. A nonempty target is refused by default. The optional `--allow-existing` skips conflicting rows and permits different counts. Use it only after reviewing conflicts.
 
 ## Vercel and rollback
 

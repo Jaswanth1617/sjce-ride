@@ -39,6 +39,7 @@ class HostedTests(unittest.TestCase):
         env = patch.dict(os.environ, RIDE_SETUP_KEY=self.key, RIDE_PREVIEW_SETUP_KEY=self.key)
         env.start()
         self.addCleanup(env.stop)
+        setup_time = ride.now()
         self.info = dict(
             key=self.key,
             email="office@example.org",
@@ -46,9 +47,11 @@ class HostedTests(unittest.TestCase):
             name="Transport Office",
             secret=secret,
             password="Initial-password-only",
-            code=admin.totp(secret, ride.now() // 30 - 1),
+            code=admin.totp(secret, setup_time // 30 - 1),
         )
-        self.call("setup", **self.info)
+        # Avoid rotating into a new 30-second window while hashing the fixture password.
+        with patch.object(ride, "now", return_value=setup_time):
+            self.call("setup", **self.info)
         return self.call(
             "login",
             role="admin",

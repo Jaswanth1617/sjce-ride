@@ -34,6 +34,7 @@ class PortalLayoutTests(unittest.TestCase):
         views = server.ROOT / "student_teacher_driver/frontend/views"
         for name in (
             "login",
+            "register",
             "home",
             "alarm",
             "driver",
