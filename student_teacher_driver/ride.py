@@ -118,8 +118,11 @@ def note(c, uid, body, kind="trip", key=None):
 
 def audience(c, t):
     return c.execute(
-        "SELECT id,stop,prefs FROM users WHERE active=1 AND route IN (SELECT route FROM claims WHERE trip=?)",
-        (t["id"],),
+        """SELECT u.id,COALESCE(x.new_stop,u.stop) AS stop,u.prefs FROM users u
+        LEFT JOIN stop_changes x ON x.uid=u.id AND x.decision='Approved'
+        AND ? BETWEEN x.start_day AND x.end_day
+        WHERE u.active=1 AND COALESCE(x.new_route,u.route) IN (SELECT route FROM claims WHERE trip=?)""",
+        (t["day"], t["id"]),
     ).fetchall()
 
 
@@ -310,6 +313,8 @@ def start(c, u, p):
         409,
     )
     day = DAY(now())
+    for route in sorted(routes):
+        db.lock_update(c, "route-start:" + route)
     path = itinerary(routes, direction, ROUTES)
     try:
         num = db.insert_id(
@@ -619,7 +624,7 @@ def pickup(c, u, t, direction, status):
     )
     c.execute(
         """INSERT INTO holds(day,direction,uid,route,stop,status,stamp,trip) VALUES(?,?,?,?,?,?,?,?)
-        ON CONFLICT(day,direction,uid) DO UPDATE SET status=excluded.status,stamp=excluded.stamp,trip=excluded.trip""",
+        ON CONFLICT(day,direction,uid) DO UPDATE SET status=excluded.status,stamp=excluded.stamp,trip=excluded.trip,route=excluded.route,stop=excluded.stop""",
         (day, direction, u["id"], u["route"], stop, status, time.time(), t and t["id"]),
     )
     if old and status != "boarded":
@@ -739,10 +744,16 @@ def snapshot(c, u, direction):
     from . import campus
 
     campus.enrich(c, u, t, data, n)
+    if "until" in u:
+        data["temporaryStop"] = dict(
+            until=u["until"], regular=u["regular_stop"], route=u["regular_route"]
+        )
     data["reports"] = [
         dict(r)
         for r in c.execute(
-            "SELECT r.id,r.created,r.kind,r.details,r.delivery,COALESCE(s.status,'New') status FROM reports r LEFT JOIN case_state s ON s.report=r.id WHERE r.uid=? ORDER BY r.id DESC LIMIT 12",
+            """SELECT r.id,r.created,r.kind,r.details,r.delivery,COALESCE(x.decision,s.status,'New') status,
+                x.start_day,x.end_day FROM reports r LEFT JOIN case_state s ON s.report=r.id
+                LEFT JOIN stop_changes x ON x.report=r.id WHERE r.uid=? ORDER BY r.id DESC LIMIT 12""",
             (u["id"],),
         )
     ]
@@ -764,8 +775,17 @@ def operate(c, token, action, p):
         now(),
     )
     require(u, "Sign in to continue.", 401)
-    from . import campus
+    from . import campus, stop_changes
 
+    if action == "stop-options":
+        require(u["role"] in ("student", "teacher"), "Riders only.", 403)
+        return stop_changes.options(c, u)
+    if u["role"] in ("student", "teacher"):
+        if action in ("pickup", "ready") or (
+            action == "report" and p.get("kind") == "Stop change"
+        ):
+            db.lock_update(c, "assignment:" + u["id"])
+        u = stop_changes.effective(c, u)
     if action == "ride-pass":
         direction = p.get("direction", "college")
         require(direction in ("college", "home"), "Choose a direction.")
@@ -857,6 +877,8 @@ def operate(c, token, action, p):
         )
         kind = p.get("kind")
         details = security.clean_text(p.get("details"), 1, 1200)
+        if kind == "Stop change" and u["role"] in ("student", "teacher"):
+            request, details = stop_changes.prepare(c, u, p)
         allowed = (
             [
                 "Accident",
@@ -888,6 +910,12 @@ def operate(c, token, action, p):
                 t["lon"] if fresh else None,
             ),
         )
+        if kind == "Stop change":
+            c.execute(
+                """INSERT INTO stop_changes(report,uid,base_route,base_stop,new_route,new_stop,start_day,end_day)
+                VALUES(?,?,?,?,?,?,?,?)""",
+                (rid, *request),
+            )
         minutes = p.get("minutes") if kind == "Delay" else None
         require(
             minutes is None or (type(minutes) == int and 1 <= minutes <= 720),
@@ -980,7 +1008,7 @@ def operate(c, token, action, p):
                 u["id"],
             ),
         )
-        u = one(c, "SELECT * FROM users WHERE id=?", u["id"])
+        u["prefs"] = one(c, "SELECT prefs FROM users WHERE id=?", u["id"])["prefs"]
     elif action != "state":
         if u["role"] != "driver":
             security.audit(

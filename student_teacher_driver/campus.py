@@ -107,6 +107,7 @@ def card(c, u, direction):
         **pass_details(c, u, ride.DAY(now)),
         bus=trip["bus"] if trip else plan and plan["bus"],
         photo=portrait and portrait["photo"],
+        stopUntil=u.get("until"),
         late=late(c, u["id"]),
         now=now,
     )

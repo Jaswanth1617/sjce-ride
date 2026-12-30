@@ -14,6 +14,8 @@ The links above open production. This branch has a separate preview. Use synthet
 | Drivers | Ride retains the current trip and check-ins. Profile retains language and sound. The [Android driver build](mobile/README.md) adds optional background GPS. |
 | Transport office | Dashboard includes calendar, allocation, passes, late arrival review and monthly CSV exports. See [office setup](admin_portal/README.md). |
 
+For a temporary stop change, choose **Request change** on Home, select a listed location and set the dates. A super administrator reviews the request in **Queries & Complaints**. Both trips use the approved stop through the last selected date (IST), then the regular stop returns automatically. Use enrolled accounts in the same workspace for this flow. Practice trips are isolated from the office.
+
 The two portals share [campus rules](student_teacher_driver/campus.py). New tables are created at startup in SQLite and PostgreSQL. Take a backup before upgrading a real database. Preview office and practice data have separate Bus 2.0 storage paths.
 
 ## Where to find the code

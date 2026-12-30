@@ -81,7 +81,7 @@ class HostedTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.executescript((ride.ROOT / "shared/schema.sql").read_text())
-        db.executescript("DROP TABLE auth_attempts; DROP TABLE security_log;")
+        db.executescript("DROP TABLE auth_attempts; DROP TABLE security_log; DROP TABLE stop_changes;")
         new_columns = {
             "sessions": {"device", "ip", "created"},
             "trips": {"gps_ts"},
@@ -107,6 +107,9 @@ class HostedTests(unittest.TestCase):
         devices = self.call("devices", "previous-session")["devices"]
         self.assertTrue(devices[0]["current"])
         upgraded = self.snapshot()
+        self.assertEqual(
+            upgraded.execute("SELECT COUNT(*) FROM stop_changes").fetchone()[0], 0
+        )
         for table, expected in new_columns.items():
             columns = {r[1] for r in upgraded.execute(f"PRAGMA table_info({table})")}
             self.assertTrue(expected <= columns)

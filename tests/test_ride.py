@@ -190,7 +190,16 @@ class TripTests(unittest.TestCase):
         self.post("s", "prefs", prefs=prefs)
         self.start()
         self.assertFalse(any(m["kind"] == "alarm" for m in self.post("s")["messages"]))
-        self.post("s", "report", kind="Stop change", details="New pickup requested")
+        self.post(
+            "s",
+            "report",
+            kind="Stop change",
+            details="New pickup requested",
+            route="07",
+            stop="Velachery",
+            startDay=ride.DAY(ride.now()),
+            endDay=ride.DAY(ride.now()),
+        )
         self.assertEqual(len(self.post("s")["reports"]), 1)
         self.assertFalse(self.post("f")["reports"])
 

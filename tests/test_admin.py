@@ -36,6 +36,9 @@ class OfficeTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def setUp(self):
+        self.enterContext(
+            patch.object(ride.security, "LIMITER", ride.security.RateLimiter())
+        )
         ride.DB = Path(self.temp.name) / (self._testMethodName + ".db")
         with sqlite3.connect(self.base) as src, sqlite3.connect(ride.DB) as dest:
             src.backup(dest)
@@ -92,20 +95,97 @@ class OfficeTests(unittest.TestCase):
         self.assertEqual(len(self.call()["cases"][0]["log"]), 3)
 
     def test_stop_approval(self):
-        self.call("s", "report", kind="Stop change", details="Move to Velachery")
-        assignment = dict(
+        day = ride.DAY(ride.now())
+        self.call(
+            "s",
+            "report",
+            kind="Stop change",
             route="07",
             stop="Velachery",
-            fromRoute="04",
-            fromStop="Perumbakkam",
-            confirmed=True,
+            startDay=day,
+            endDay=day,
         )
+        self.assertEqual(self.call("s", "state")["user"]["stop"], "Perumbakkam")
+        self.assertEqual(self.call()["cases"][0]["new_stop"], "Velachery")
         self.call("s", "pickup", status="waiting")
         with self.assertRaises(ride.Problem):
-            self.change(1, 0, "Approve stop", **assignment)
+            self.change(1, 0, "Approve stop", confirmed=True)
         self.call("s", "pickup", status="cancelled")
-        self.change(1, 0, "Approve stop", **assignment)
+        self.change(1, 0, "Approve stop", confirmed=True, stop="Tambaram")
         self.assertEqual(self.call("s", "state")["user"]["stop"], "Velachery")
+        self.call("s", "pickup", status="waiting", stop="Velachery")
+        self.assertEqual(self.call("d", "state")["requests"][0]["stop"], "Velachery")
+        self.assertEqual(self.call("s", "ride-pass")["route"], "07")
+        self.assertEqual(
+            self.call("s", "state", direction="home")["boarding"], "SJCE Campus"
+        )
+        self.call("d", "start", routes=["07"], bus="12")
+        self.assertEqual(self.call("s", "state")["trip"]["bus"], "12")
+        self.assertIn("Bus 12 has started", str(self.call("s", "state")["messages"]))
+        self.assertNotIn("Bus 12 has started", str(self.call("f", "state")["messages"]))
+
+    def test_temporary_stop_dates_and_reversion(self):
+        with patch.object(ride, "now", return_value=1798250400) as clock:
+            now = ride.now()
+            start, end = ride.DAY(now + 86400), ride.DAY(now + 172800)
+            self.call(
+                "f",
+                "report",
+                kind="Stop change",
+                route="07",
+                stop="Velachery",
+                startDay=start,
+                endDay=end,
+            )
+            self.call("d", "start", routes=["04"], bus="12")
+            self.change(1, 0, "Approve stop", confirmed=True)
+            self.assertEqual(self.call("f", "state")["user"]["stop"], "Perumbakkam")
+            for i, day in enumerate([start, end], 1):
+                clock.return_value = now + i * 86400
+                state = self.call("f", "state")
+                self.assertEqual(state["user"]["stop"], "Velachery")
+                self.assertEqual(state["temporaryStop"]["until"], end)
+                self.assertEqual(
+                    self.call("f", "prefs", prefs=state["prefs"])["user"]["route"], "07"
+                )
+                self.assertEqual(self.call("f", "ride-pass")["stop"], "Velachery")
+                self.assertEqual(self.call("s", "state")["user"]["stop"], "Perumbakkam")
+            clock.return_value = now + 259200
+            self.assertNotIn("temporaryStop", self.call("f", "state"))
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Perumbakkam")
+
+    def test_stop_validation_and_rejection(self):
+        day = ride.DAY(ride.now())
+        options = self.call("f", "stop-options")["places"]
+        self.assertNotIn("SJCE Campus", [r["stop"] for r in options])
+        self.assertNotIn({"stop": "Perumbakkam", "route": "04"}, options)
+        with self.assertRaises(ride.Problem):
+            self.call("d", "stop-options")
+        fields = dict(
+            kind="Stop change", route="07", stop="Velachery", startDay=day, endDay=day
+        )
+        for bad in [
+            dict(route="04"),
+            dict(stop="SJCE Campus"),
+            dict(startDay="2000-01-01"),
+            dict(endDay="2000-01-01"),
+            dict(endDay=""),
+        ]:
+            with self.assertRaises(ride.Problem):
+                self.call("f", "report", **(fields | bad))
+        self.call("s", "report", **fields)
+        with self.assertRaises(ride.Problem):
+            self.call("s", "report", **fields)
+        with ride.database() as c:
+            c.execute("UPDATE administrators SET scope='Support Staff'")
+        with self.assertRaises(ride.Problem):
+            self.change(1, 0, "Approve stop", confirmed=True)
+        with ride.database() as c:
+            c.execute("UPDATE administrators SET scope='Super Administrator'")
+        self.change(1, 0, "Resolve", text="Bus is full")
+        self.assertEqual(self.call("s", "state")["reports"][0]["status"], "Declined")
+        self.assertEqual(self.call("s", "ride-pass")["stop"], "Perumbakkam")
+        self.call("s", "report", **fields)
 
     def test_transfer(self):
         fixtures.trip()

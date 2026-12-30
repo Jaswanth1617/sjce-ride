@@ -37,7 +37,7 @@ Sign in with a register number for students, a teacher ID for teachers or a ten-
 ## What is connected
 
 - Sign-in checks credentials and role on the server. Passwords use salted scrypt. Sessions expire after 12 hours and logout revokes the token. No passwords are persisted in the browser by the app.
-- The server uses the assigned stop from each rider’s college record. A rider can ask the transport office to change it through Support.
+- Choose **Request change** on Home or **Request a stop change** in Support. Select a listed stop and route, set both dates and submit. Track the decision in **Support → My reports**. An approved change applies to morning pickup and evening drop-off for the selected dates, inclusive in India time. The regular assignment resumes automatically afterward. Practice requests stay in the test trip.
 - The transport office provisions accounts. When college email registration is configured, teachers and drivers can also apply with email verification and office approval. Use the admin portal for application approvals and ticket review. Password resets remain local operator commands.
 - Requests are unique per person, date and direction. Request order at a stop is chronological. A hold requests a pickup, with no guaranteed seat or automatic priority for faculty. Bus capacity is reported by the driver. Full buses refuse new holds.
 - A driver claims one or two available route slots atomically. The ordered itinerary comes from the configured routes. Duplicate shared checkpoints are collapsed. A second driver cannot claim a taken slot or the same active bus. The rider sees a single journey. Review the combined order before starting.

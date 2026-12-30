@@ -51,6 +51,7 @@ function passIdentity(p) {
     ["Bus number", p.bus || "Awaiting assignment"],
     ["Route", p.route || "Unassigned"],
     ["Boarding stop", p.stop || "Unassigned"],
+    ...(p.stopUntil ? [["Stop until", prettyDay(p.stopUntil)]] : []),
     ["Valid through", validity],
   ];
   return `<div class="ride-id">
@@ -85,6 +86,7 @@ async function showPass() {
         ...D.pass,
         bus: T?.bus || D.parking?.bus,
         late: D.late,
+        stopUntil: D.temporaryStop?.until,
         now: D.now,
         photo: pass.photo,
       };
@@ -110,6 +112,97 @@ async function showPass() {
   const timer = setInterval(tickPass, 1000);
   tickPass();
   dlg.addEventListener("close", () => clearInterval(timer), { once: true });
+}
+
+function prettyDay(day) {
+  return passDate.format(new Date(day + "T00:00:00+05:30"));
+}
+
+function stopProgress(report) {
+  if (!report.start_day || report.status === "Declined") return report.status;
+  if (practice) return "Practice only";
+  if (report.end_day < D.day)
+    return report.status === "Approved" ? "Completed" : "Expired";
+  if (report.status === "Approved")
+    return report.start_day > D.day
+      ? "Approved · Scheduled"
+      : "Approved · Active";
+  return "Pending approval";
+}
+
+async function requestStop() {
+  const { places, route, stop, day } = await api("stop-options");
+  places.sort(
+    (a, b) =>
+      a.stop.localeCompare(b.stop) ||
+      a.route.localeCompare(b.route, "en", { numeric: true }),
+  );
+  if (!places.length) {
+    modal(
+      "Change stop",
+      "<p>No alternative stops are available. Contact the transport office through Support.</p>",
+    );
+    return;
+  }
+  modal(
+    "Change stop",
+    `<form class="stack" id="stop-request">
+    <div class="panel mint small">Regular stop<br><b>${esc(stop)} · Route ${esc(route)}</b></div>
+    <label>New stop<select class="field" required name="place"><option value="">Choose a stop</option>${places.map((p, i) => `<option value="${i}">${esc(p.stop)} · Route ${esc(p.route)}</option>`).join("")}</select></label>
+    <div class="ride-pair"><label>From<input required type="date" class="field" name="startDay" min="${day}" value="${day}"></label>
+    <label>Through<input required type="date" class="field" name="endDay" min="${day}" value="${day}"></label></div>
+    <p id="stop-duration" class="small" aria-live="polite"></p>
+    <label>Reason (optional)<textarea rows="2" class="field" maxlength="800" name="details" placeholder="Why do you need to change stops?"></textarea></label>
+    <p class="small">${practice ? "Practice account. This request stays in your test trip and cannot reach the office." : "The office must approve your request. Your regular stop returns automatically after the end date."}</p>
+    <p role="alert" class="small"></p>
+    <button type="submit" class="action dark">${practice ? "Save test request" : "Send request"}</button>
+  </form>`,
+  );
+  const form = $("#stop-request"),
+    { place, startDay, endDay, details } = form.elements;
+  const duration = () => {
+    endDay.min = startDay.value || day;
+    const days = (endDay.valueAsNumber - startDay.valueAsNumber) / 86400000 + 1;
+    put(
+      $("#stop-duration", form),
+      days > 0
+        ? days + (days === 1 ? " day" : " days") + " · Pickup and return · IST"
+        : "Choose an end date on or after the start.",
+    );
+  };
+  startDay.onchange = () => {
+    if (endDay.value < startDay.value) endDay.value = startDay.value;
+    duration();
+  };
+  endDay.onchange = duration;
+  duration();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const submit = $("button", form),
+      selected = places[place.value];
+    if (!selected || submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const result = await api("report", {
+        kind: "Stop change",
+        route: selected.route,
+        stop: selected.stop,
+        startDay: startDay.value,
+        endDay: endDay.value,
+        details: details.value,
+      });
+      if (form.isConnected && dlg.open)
+        modal(
+          "Request #" + result.id,
+          `<div class="panel stack mint"><b>${esc(selected.stop)} · Route ${esc(selected.route)}</b><span>${prettyDay(startDay.value)} – ${prettyDay(endDay.value)}</span></div>
+        <p>${practice ? "Saved in the test trip only." : "Waiting for approval. Check Support → My reports for updates."}</p>`,
+        );
+      guard(() => update());
+    } catch (error) {
+      put($('[role="alert"]', form), error.message);
+      submit.disabled = false;
+    }
+  };
 }
 
 function serviceCalendar() {

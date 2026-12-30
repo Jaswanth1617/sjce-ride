@@ -630,10 +630,10 @@ function report() {
         "Road blocked",
         "Overcrowding",
       ]
-    : ["Stop change", "Pickup issue", "Safety", "Overcrowding", "Other"];
+    : ["Pickup issue", "Safety", "Overcrowding", "Other"];
   modal(
     driver ? "Emergency & delay" : "Contact transport",
-    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
+    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue"></textarea>
  <p class="small">${practice ? "Test report only. The transport office will not receive it." : "Sent to the transport office."} ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
   );
   if (driver)
@@ -716,7 +716,7 @@ function draw(host, stops, padding = [35, 54]) {
     });
   }
   const pts = stops.map((s) => D.points[s]);
-  const key = JSON.stringify([stops, pts]);
+  const key = JSON.stringify([stops, pts, U.stop]);
   if (routeKey !== key) {
     routeKey = key;
     routeLayer.clearLayers();
@@ -934,9 +934,13 @@ function rider() {
     put($("h2", assigned), U.stop);
     put(
       $("h2+span", assigned),
-      "Route " + U.route + " • " + (dir === "college" ? "Pickup" : "Drop-off"),
+      "Route " +
+        U.route +
+        " • " +
+        (dir === "college" ? "Pickup" : "Drop-off") +
+        (D.temporaryStop ? " · Until " + prettyDay(D.temporaryStop.until) : ""),
     );
-    bind($("button", assigned), report);
+    bind($("button", assigned), requestStop);
     put(
       $("#hold-label"),
       disabled && !held
@@ -1164,6 +1168,12 @@ function rider() {
       ["ID", U.id],
       ["Assigned route", U.route],
       ["Stop", U.stop],
+      ...(D.temporaryStop
+        ? [
+            ["Temporary through", prettyDay(D.temporaryStop.until)],
+            ["Regular stop", D.temporaryStop.regular],
+          ]
+        : []),
       ["College", "SJCE"],
       ...(D.office ? [["Office", D.office]] : []),
     ]
@@ -1186,12 +1196,13 @@ function rider() {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";
     $("main").innerHTML =
-      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2>${button("Report an issue or request a stop change", "action dark")}</div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
-   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
+      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">Request a stop change</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
+   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Choose a stop and dates. After approval, your pickup and return stop change for those dates only. Your regular stop returns automatically.</p></details>
    <details class="panel"><summary>How do reminders work?</summary><p class="small">Open Reminders on Home. Choose when to hear alerts and test the sound. Keep the tab open unless background notifications are enabled.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
-   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
-    bind($("main button"), report);
+   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(stopProgress(r))}<div class="small">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;
+    bind($("#request-stop"), requestStop);
+    bind($("#report-issue"), report);
   }
 }
 

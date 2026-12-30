@@ -189,3 +189,11 @@ CREATE TABLE IF NOT EXISTS hold_checks(
  hold BIGINT PRIMARY KEY REFERENCES holds ON DELETE CASCADE, method TEXT, stamp BIGINT);
 CREATE TABLE IF NOT EXISTS push_devices(
  endpoint TEXT PRIMARY KEY, uid TEXT REFERENCES users, session_hash TEXT, subscription TEXT);
+
+CREATE TABLE IF NOT EXISTS stop_changes(
+ report BIGINT PRIMARY KEY REFERENCES reports(id), uid TEXT NOT NULL REFERENCES users(id),
+ base_route TEXT NOT NULL, base_stop TEXT NOT NULL, new_route TEXT NOT NULL, new_stop TEXT NOT NULL,
+ start_day TEXT NOT NULL, end_day TEXT NOT NULL,
+ decision TEXT NOT NULL DEFAULT 'Pending' CHECK(decision IN ('Pending','Approved','Declined')),
+ CHECK(start_day<=end_day));
+CREATE INDEX IF NOT EXISTS rider_changes ON stop_changes(uid,decision,start_day,end_day);

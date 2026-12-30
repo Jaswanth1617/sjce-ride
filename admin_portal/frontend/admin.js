@@ -642,12 +642,20 @@ function detail(r) {
       action("Reply", q ? "Reply to user" : "Reply to driver", "dark"),
       action("Internal note"),
     );
-    if (r.kind === "Stop change" && data.access.includes("accounts"))
+    if (
+      r.kind === "Stop change" &&
+      data.access.includes("accounts") &&
+      (!r.end_day || r.end_day >= data.day)
+    )
       actions.push(action("Approve stop", "Approve stop change", "lavender"));
     if (!r.urgent) actions.push(action("Escalate", "Escalate", "red"));
-    actions.push(
-      action("Resolve", q ? "Resolve ticket" : "Mark resolved", "green"),
-    );
+    if (r.decision) {
+      if (data.access.includes("accounts"))
+        actions.push(action("Resolve", "Decline request", "red"));
+    } else
+      actions.push(
+        action("Resolve", q ? "Resolve ticket" : "Mark resolved", "green"),
+      );
   }
   const stages = [
     "New",
@@ -685,7 +693,27 @@ function detail(r) {
           ? [["Replacement", "Bus " + r.replacement + " · " + r.backup]]
           : []),
       ]);
-  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}${r.decision ? stopRequestSummary(r) : ""}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+}
+function stopRequestSummary(r) {
+  const format = (day) =>
+    new Date(day + "T00:00:00+05:30").toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  const days = (Date.parse(r.end_day) - Date.parse(r.start_day)) / 86400000 + 1;
+  const status =
+    r.decision === "Pending" && r.end_day < data.day ? "Expired" : r.decision;
+  return facts([
+    ["Regular stop", r.base_stop + " · Route " + r.base_route],
+    ["Requested stop", r.new_stop + " · Route " + r.new_route],
+    ["From", format(r.start_day)],
+    ["Through", format(r.end_day)],
+    ["Duration", days + (days === 1 ? " day" : " days")],
+    ["Decision", status],
+  ]);
 }
 function queries() {
   const list = all("queries").sort(
@@ -876,7 +904,25 @@ function handleCase(op, r) {
         : "");
   if (op === "Update delay")
     html = `<label>Estimated delay in minutes<input required type="number" name="minutes" value="${r.minutes || ""}" min="1" max="720"></label>`;
+  if (op === "Resolve" && r.decision) {
+    return modal(
+      "Decline stop change",
+      stopRequestSummary(r) + message("Reason to send to " + esc(r.name)),
+      "Decline request",
+      send,
+    );
+  }
   if (op === "Approve stop") {
+    if (r.decision) {
+      return modal(
+        "Approve stop change",
+        `<p>${esc(r.name)} · ${esc(r.uid)}</p>` +
+          stopRequestSummary(r) +
+          check("Apply to pickup and return for these dates only."),
+        "Approve request",
+        () => send({ confirmed: true }),
+      );
+    }
     const choices = Object.entries(data.routes).flatMap(([route, stops]) =>
       stops
         .slice(0, -1)
@@ -891,7 +937,7 @@ function handleCase(op, r) {
     modal(
       "Approve stop change",
       `<p>${esc(r.name)} · ${esc(r.stop)} · Route ${esc(r.route)}</p><p>${esc(r.details)}</p><label>New pickup assignment<select name="newStop" required><option value="">Select stop</option>${choices.join("")}</select></label>` +
-        check("I verified this change with the college."),
+        check("I verified this permanent change with the college."),
       "Update pickup",
       (fields) => {
         const [route, stop] = JSON.parse(fields.newStop);

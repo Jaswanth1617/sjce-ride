@@ -882,3 +882,24 @@ dialog .stack {
     padding: 3px;
   }
 }
+
+#stop-request label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font: 600 14px Inter;
+}
+#stop-request .field {
+  min-width: 0;
+  max-width: 100%;
+}
+#stop-request input[type="date"] {
+  padding-inline: 6px;
+  font-size: 13px;
+}
+#stop-request [role="alert"] {
+  color: #922019;
+}
+#stop-request [role="alert"]:empty {
+  display: none;
+}
