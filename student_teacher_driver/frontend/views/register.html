@@ -21,7 +21,7 @@
       <p id="stage" class="font-label"></p>
       <h1 tabindex="-1" class="font-headline"></h1>
       <p id="explain"></p>
-      <form id="details" class="panel">
+      <form id="details" class="panel" method="post">
         <div class="role-row" role="group" aria-label="Choose your role">
           <button type="button" value="student">Student</button>
           <button type="button" value="teacher">Teacher</button>
@@ -30,8 +30,11 @@
         <label id="id-field"><span id="id-copy">Register number</span>
           <input name="uid" class="field" required autocomplete="username" maxlength="32" autocapitalize="characters" spellcheck="false">
         </label>
-        <label>College-registered phone number
+        <label id="phone-field">College-registered phone number
           <input name="phone" type="tel" class="field" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile number" pattern="[0-9]{10}" maxlength="10" required>
+        </label>
+        <label id="invitation-field" hidden>College activation link
+          <input type="password" name="invitation" class="field" placeholder="Paste your private link" disabled required autocomplete="off" maxlength="512">
         </label>
         <label>Create password
           <span class="secret"><input type="password" name="password" class="field" autocomplete="new-password" placeholder="At least 15 characters" required minlength="15" maxlength="128">

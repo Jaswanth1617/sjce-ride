@@ -208,7 +208,10 @@ class HostedTests(unittest.TestCase):
         pw = "Private password 235"
         with self.assertRaises(ride.Problem):
             self.call("activate", token=key, password=pw)
-        self.call("activate", token=new, password=pw)
+        for role, uid in (("student", "OTHER"), ("teacher", "ABC123")):
+            with self.assertRaisesRegex(ride.Problem, "Check your role"):
+                self.call("activate", token=new, password=pw, role=role, id=uid)
+        self.call("activate", token=new, password=pw, role="student", id="abc123")
         with self.assertRaises(ride.Problem):
             self.call("activate", token=new, password=pw)
         person = self.call("login", role="student", id="ABC123", password=pw)["token"]

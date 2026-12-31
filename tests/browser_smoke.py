@@ -56,6 +56,9 @@ with server.make_server(
             p.locator(".campus-actions").wait_for()
         else:
             p.locator("#tab-" + role).click()
+            registration = p.locator("#signup-link")
+            assert registration.is_visible()
+            assert registration.get_attribute("href") == "/views/register.html?role=" + role
             f = p.locator("#panel-" + role + " form")
             f.locator("input").nth(0).fill(uid)
             f.locator("input").nth(1).fill("RideDemo!26")

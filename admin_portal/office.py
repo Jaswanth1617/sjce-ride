@@ -76,7 +76,7 @@ def activate(c, p):
     ride.db.lock_update(c, "activation:" + token)
     a = one(
         c,
-        """SELECT uid FROM activations a JOIN users u ON a.uid=u.id
+        """SELECT a.uid,u.role FROM activations a JOIN users u ON a.uid=u.id
             WHERE token=? AND expires>? AND u.active=2 AND u.role IN ('student','driver','teacher')""",
         token,
         ride.now(),
@@ -86,6 +86,14 @@ def activate(c, p):
         "This activation link has expired or was already used. Contact the transport office.",
         400,
     )
+    # Direct activation links predate the registration form and only send the token.
+    if "role" in p or "id" in p:
+        require(
+            p.get("role") == a["role"]
+            and str(p.get("id", "")).strip().upper() == a["uid"].upper(),
+            "Check your role, ID and activation link.",
+            400,
+        )
     c.execute(
         "UPDATE users SET hash=?,active=1 WHERE id=?", (check_password(p), a["uid"])
     )

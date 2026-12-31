@@ -217,8 +217,11 @@ async function login() {
       });
     };
   });
-  $("#signup-entry").hidden = !config.signup;
   select(Math.max(0, roles.indexOf(new URLSearchParams(location.search).get("role"))));
+  if (sessionStorage.getItem("ride-activated") === "1") {
+    sessionStorage.removeItem("ride-activated");
+    toast("Account activated. Sign in with your new password.");
+  }
   window.addEventListener("hashchange", checkActivation);
   checkActivation();
 }

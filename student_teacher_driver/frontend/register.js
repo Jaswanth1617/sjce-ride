@@ -2,10 +2,17 @@
 
 async function setupRegistration() {
   const config = await api("config");
-  if (!config.signup) throw Error("Contact the transport office to register.");
+  const byInvite = !config.signup;
+  const finishLabel = byInvite ? "Activate account" : "Enter SJCE Ride";
   const details = $("#details"), verify = $("#verify"), choose = $("#choose");
   const fields = details.elements, code = verify.elements.code;
   const error = $("#signup-error"), resend = $("#resend");
+  if (byInvite) {
+    $("#invitation-field").hidden = fields.invitation.disabled = false;
+    $("#details [type=submit]").firstChild.data = "Continue ";
+    $(".setup-steps i").remove();
+    $(".setup-steps").style.gridTemplateColumns = "repeat(2, 1fr)";
+  }
   let role, identity, challenge, proof, timer, busy = false, retryAt = 0;
   $("header").insertAdjacentHTML("beforeend", '<button class="pill" type="button" id="signup-lang">' + (appLang() === "ta" ? "English" : "தமிழ்") + '</button>');
   $("#signup-lang").onclick = () => {
@@ -19,6 +26,7 @@ async function setupRegistration() {
     role = next;
     all(".role-row button").forEach(b => b.setAttribute("aria-pressed", String(b.value === role)));
     $("#id-field").hidden = fields.uid.disabled = role === "driver";
+    $("#phone-field").hidden = fields.phone.disabled = byInvite && role !== "driver";
     $("#id-copy").textContent = role === "student" ? "Register number" : "Teacher ID";
     fields.uid.placeholder = "Enter your " + $("#id-copy").textContent.toLowerCase();
     $("footer a").href = "/?role=" + role;
@@ -28,7 +36,7 @@ async function setupRegistration() {
   function stage(index, title, hint) {
     [details, verify, choose].forEach((form, i) => form.hidden = i !== index);
     all(".setup-steps i").forEach((el, i) => el.classList.toggle("done", i <= index));
-    put($("#stage"), "Step " + (index + 1) + " of 3");
+    put($("#stage"), byInvite ? (index === 0 ? "Step 1 of 2" : "Step 2 of 2") : "Step " + (index + 1) + " of 3");
     $("h1").lang = appLang();
     put($("h1"), title);
     put($("#explain"), hint);
@@ -43,9 +51,11 @@ async function setupRegistration() {
     challenge = proof = identity = null;
     verify.reset();
     choose.reset();
-    put($("#choose button"), "Enter SJCE Ride");
+    put($("#choose button"), finishLabel);
     put($("#example"), "");
-    stage(0, "Create your account", "Use the details on your college transport record.");
+    stage(0, "Create your account", byInvite
+      ? "Ask the transport office for your private activation link. It works once within 24 hours."
+      : "Use the details on your college transport record.");
   }
   function countdown() {
     const left = Math.ceil((retryAt - Date.now()) / 1000);
@@ -99,7 +109,14 @@ async function setupRegistration() {
       if (fields.password.value.length < 15) throw Error("Use at least 15 characters.");
       const phone = fields.phone.value.trim();
       identity = {role, phone, id:role === "driver" ? phone : fields.uid.value.trim()};
-      await send();
+      if (byInvite) {
+        const match = fields.invitation.value.trim().match(/^https?:\/\/[^/?#]+\/#activate=([A-Za-z0-9_-]{43})$/);
+        if (!match) throw Error("Paste the full activation link from the transport office.");
+        proof = match[1];
+        stage(2, "Choose your language", "Select Tamil or English for your ride and voice alerts.");
+      } else {
+        await send();
+      }
     });
   };
   $("#edit").onclick = $("#restart").onclick = reset;
@@ -121,12 +138,21 @@ async function setupRegistration() {
     put($("h1"), tamil ? "உங்கள் மொழி" : "Choose your language");
     put($("#explain"), tamil ? "பயண விவரங்களும் குரல் அறிவிப்புகளும் தமிழில் கிடைக்கும்." :
       "Select Tamil or English for your ride and voice alerts.");
-    put($("#choose button"), tamil ? "தொடரவும்" : "Enter SJCE Ride");
+    put($("#choose button"), tamil ? "தொடரவும்" : finishLabel);
   };
   choose.onsubmit = e => {
     e.preventDefault();
     const language = choose.elements.language.value;
     perform(async () => {
+      if (byInvite) {
+        await api("activate", {role, id:identity.id, token:proof, password:fields.password.value});
+        details.reset();
+        localStorage.lang = language;
+        localStorage.setItem("ride-lang-" + identity.id.toUpperCase(), language);
+        sessionStorage.setItem("ride-activated", "1");
+        location.replace("/?role=" + role);
+        return;
+      }
       const data = await api("signup-complete", {...identity, proof, language,
         password:fields.password.value, confirm:fields.confirm.value});
       details.reset();

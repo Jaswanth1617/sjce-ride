@@ -22,7 +22,7 @@ Each HTML screen has a matching CSS file. The driver’s **Ride** and **Profile*
 
 ## Activate an account
 
-Open the private activation link from the transport office. Set a password of at least 15 characters. The link is valid for 24 hours and works once. Contact the office for a replacement if needed.
+Open the private activation link from the transport office, or select your role on the sign-in screen and tap **New user? Register**. On the live site, enter your ID or driver phone number and paste the link. Set a password of at least 15 characters. The link is valid for 24 hours and works once. Contact the office for a replacement if needed.
 
 Sign in with a register number for students, a teacher ID for teachers or a ten-digit phone number for drivers.
 

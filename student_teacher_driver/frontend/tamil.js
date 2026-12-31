@@ -32,6 +32,14 @@ const tamilCopy = new Map(Object.entries({
   "At least 15 characters":"குறைந்தது 15 எழுத்துகள்","Confirm password":"கடவுச்சொல்லை உறுதிசெய்க",
   "Re-enter your password":"மீண்டும் உள்ளிடவும்","Get OTP":"OTP பெறுக","One-time password":"ஒருமுறை கடவுச்சொல்",
   "Verify OTP":"OTP சரிபார்க்கவும்","Verify your number":"கைபேசி எண்ணைச் சரிபார்க்கவும்",
+  "College activation link":"கல்லூரி வழங்கிய செயல்படுத்தும் இணைப்பு",
+  "Paste your private link":"உங்கள் தனிப்பட்ட இணைப்பை ஒட்டவும்",
+  "Continue":"தொடரவும்","Activate account":"கணக்கைச் செயல்படுத்துக",
+  "Ask the transport office for your private activation link. It works once within 24 hours.":"போக்குவரத்து அலுவலகத்தில் உங்கள் தனிப்பட்ட இணைப்பைப் பெறவும். அதை 24 மணி நேரத்திற்குள் ஒரு முறை பயன்படுத்தலாம்.",
+  "Paste the full activation link from the transport office.":"போக்குவரத்து அலுவலகம் வழங்கிய முழு இணைப்பையும் ஒட்டவும்.",
+  "Check your role, ID and activation link.":"உங்கள் பங்கு, அடையாள எண் மற்றும் இணைப்பைச் சரிபார்க்கவும்.",
+  "This activation link has expired or was already used. Contact the transport office.":"இந்த இணைப்பு காலாவதியானது அல்லது பயன்படுத்தப்பட்டது. போக்குவரத்து அலுவலகத்தைத் தொடர்பு கொள்ளவும்.",
+  "Account activated. Sign in with your new password.":"கணக்கு செயல்படுத்தப்பட்டது. புதிய கடவுச்சொல்லுடன் உள்நுழையவும்.",
   "Preview OTP · No SMS sent":"சோதனை OTP · குறுஞ்செய்தி அனுப்பப்படவில்லை",
   "Edit details":"திருத்துக","Get new OTP":"புதிய OTP பெறுக","Restart registration":"மீண்டும் பதிவு செய்க",
   "Already registered?":"ஏற்கனவே பதிவு செய்துள்ளீர்களா?", "Choose your language":"மொழியைத் தேர்ந்தெடுக்கவும்",
@@ -154,7 +162,7 @@ function tamilText(source) {
   const key = source.trim();
   if (tamilCopy.has(key)) return source.replace(key, tamilCopy.get(key));
   const patterns = [
-    [/^Step (\d) of 3$/, "படி $1 / 3"],
+    [/^Step (\d) of ([23])$/, "படி $1 / $2"],
     [/^New OTP in (\d+)s$/, "புதிய OTP பெற $1 வினாடிகள்"],
     [/^Enter the six-digit code for the number ending in (\d+)\. It expires in five minutes\.$/, "$1 என முடியும் எண்ணுக்கான ஆறு இலக்க OTP-ஐ ஐந்து நிமிடங்களுக்குள் உள்ளிடவும்."],
     [/^(\d+) days? · Pickup and return · IST$/, "$1 நாட்கள் · இருவழிப் பயணம் · IST"],
