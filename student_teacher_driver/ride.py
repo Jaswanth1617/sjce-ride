@@ -121,8 +121,9 @@ def note(c, uid, body, kind="trip", key=None):
 def audience(c, t):
     return c.execute(
         """SELECT u.id,COALESCE(x.new_stop,u.stop) AS stop,u.prefs FROM users u
-        LEFT JOIN stop_changes x ON x.uid=u.id AND x.decision='Approved'
-        AND ? BETWEEN x.start_day AND x.end_day
+        LEFT JOIN stop_changes x ON x.report=(
+            SELECT MAX(sc.report) FROM stop_changes sc WHERE sc.uid=u.id
+            AND sc.decision='Approved' AND ? BETWEEN sc.start_day AND sc.end_day)
         WHERE u.active=1 AND COALESCE(x.new_route,u.route) IN (SELECT route FROM claims WHERE trip=?)""",
         (t["day"], t["id"]),
     ).fetchall()
@@ -905,9 +906,10 @@ def operate(c, token, action, p):
             429,
         )
         kind = p.get("kind")
+        direct = False
         details = security.clean_text(p.get("details"), 1, 1200)
         if kind == "Stop change" and u["role"] in ("student", "teacher"):
-            request, details = stop_changes.prepare(c, u, p)
+            request, details, direct = stop_changes.prepare(c, u, p)
         allowed = (
             [
                 "Accident",
@@ -933,7 +935,7 @@ def operate(c, token, action, p):
                 u["id"],
                 t and t["id"],
                 now(),
-                kind,
+                "Teacher stop update" if direct else kind,
                 details,
                 t["lat"] if fresh else None,
                 t["lon"] if fresh else None,
@@ -941,9 +943,9 @@ def operate(c, token, action, p):
         )
         if kind == "Stop change":
             c.execute(
-                """INSERT INTO stop_changes(report,uid,base_route,base_stop,new_route,new_stop,start_day,end_day)
-                VALUES(?,?,?,?,?,?,?,?)""",
-                (rid, *request),
+                """INSERT INTO stop_changes(report,uid,base_route,base_stop,new_route,new_stop,start_day,end_day,decision)
+                VALUES(?,?,?,?,?,?,?,?,?)""",
+                (rid, *request, "Approved" if direct else "Pending"),
             )
         minutes = p.get("minutes") if kind == "Delay" else None
         require(
@@ -951,8 +953,8 @@ def operate(c, token, action, p):
             "Enter a valid delay.",
         )
         c.execute(
-            "INSERT INTO case_state(report,bus,minutes) VALUES(?,?,?)",
-            (rid, t and t["bus"], minutes),
+            "INSERT INTO case_state(report,bus,minutes,status) VALUES(?,?,?,?)",
+            (rid, t and t["bus"], minutes, "Resolved" if direct else "New"),
         )
         if t and kind == "Overcrowding":
             total = one(
@@ -978,7 +980,7 @@ def operate(c, token, action, p):
                     ),
                     "incident",
                 )
-        return {"id": rid}
+        return {"id": rid, "applied": True} if direct else {"id": rid}
     elif action == "pickup":
         require(u["role"] != "driver", "Rider access required.", 403)
         if "stop" in p and p["stop"] != campus.boarding(network(c), u, direction):

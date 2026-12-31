@@ -980,7 +980,7 @@ function rider() {
     );
     low.children[1].hidden = !T || !T.fresh;
     put($("h2", assigned), tamil ? localStop(U.stop) : U.stop);
-    put($("button", assigned), riderTamil("Trip change", "பயண மாற்றம்"));
+    put($("button", assigned), stopActionLabel());
     put($("div div span:last-child", assigned), D.temporaryStop
       ? riderTamil("Temporary stop", "தற்காலிக நிறுத்தம்")
       : riderTamil("Assigned by college", "கல்லூரி ஒதுக்கிய நிறுத்தம்"));
@@ -1258,8 +1258,8 @@ function rider() {
     $("header a").href = url("profile");
     $("header").lastElementChild.textContent = "SJCE Ride";
     $("main").innerHTML =
-      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">Trip change</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
-   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Choose a stop and dates. After approval, your pickup and return stop change for those dates only. Your regular stop returns automatically.</p></details>
+      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2><button id="request-stop" class="action dark">${stopActionLabel()}</button><button id="report-issue" class="action">Report an issue</button></div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
+   <details class="panel"><summary>Can I change my stop?</summary><p class="small">${U.role === "teacher" ? teacherStopHelp : "Choose a stop and dates. After approval, your pickup and return stop change for those dates only. Your regular stop returns automatically."}</p></details>
    <details class="panel"><summary>How do reminders work?</summary><p class="small">Open Reminders on Home. Choose when to hear alerts and test the sound. Keep the tab open unless background notifications are enabled.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
    <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(stopProgress(r))}<div class="small" translate="no">${esc(r.details)}</div></div>`).join("") || "No reports yet."}`;

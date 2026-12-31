@@ -314,6 +314,18 @@ class LivePostgresTests(unittest.TestCase):
         self.assertTrue(
             any(x["verified_by"] == fixtures.DEMO_ID for x in state["cases"])
         )
+        teacher = call("login", role="teacher", id="FAC-402", password="RideDemo!26")["token"]
+        call("pickup", teacher, direction="college", status="cancelled")
+        day = ride.DAY(ride.now())
+        change = dict(kind="Stop change", route="04", stop="Tambaram", startDay=day, endDay=day)
+        with patch.object(server, "deliver", side_effect=lambda rid: {"id": rid}):
+            self.assertTrue(call("report", teacher, intent="change", **change)["applied"])
+            self.assertEqual(call("ride-pass", teacher)["stop"], "Tambaram")
+            change.update(route="07", stop="Velachery", details="Exam duty")
+            rid = call("report", teacher, intent="request", **change)["id"]
+        self.assertEqual(call("ride-pass", teacher)["stop"], "Tambaram")
+        call("admin-case", token, id=rid, revision=0, op="Approve stop", confirmed=True)
+        self.assertEqual(call("ride-pass", teacher)["stop"], "Velachery")
         call("admin-bus", token, bus="55", plate="TN 00 XX 1555")
         invitation = call(
             "admin-enrol",

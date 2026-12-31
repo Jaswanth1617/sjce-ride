@@ -180,6 +180,9 @@ async function refresh(force = false) {
         )
       )
         toast("New emergency report received");
+      else if (data.cases.some((r) => isTeacherUpdate(r) &&
+        !old.cases.some((x) => x.id === r.id)))
+        toast("Teacher stop updated. Open notifications for details.");
       if (
         force ||
         JSON.stringify({ ...data, now: 0 }) !==
@@ -232,6 +235,7 @@ async function save(endpoint, body) {
     if (submit) submit.disabled = false;
   }
 }
+const isTeacherUpdate = (r) => r.kind === "Teacher stop update";
 const all = (a) => data.cases.filter((x) => x.area === a);
 const openCases = (a) => all(a).filter((x) => x.status !== "Resolved");
 const tripOf = (r) => data.trips?.find((t) => t.id === r.trip);
@@ -303,7 +307,8 @@ function render() {
   el("identity").innerHTML =
     `<span class="avatar lavender">${esc(user.name.slice(0, 1))}</span><div>${esc(user.name)}<small>${esc(user.scope)}</small></div>`;
   el("dot").hidden =
-    !data.cases.some((r) => r.status === "New") && !data.pending?.length;
+    !data.cases.some((r) => r.status === "New" ||
+      (isTeacherUpdate(r) && r.id > Number(store.lastTeacherUpdate || 0))) && !data.pending?.length;
   el("heading").innerHTML =
     `<h2>${area === "dashboard" ? "Welcome, " + esc(user.name) : pages[area][2]}</h2><p>${date(data.now)} · SJCE Ride · IST</p>`;
   document.title = pages[area][2] + " · SJCE Ride";
@@ -591,7 +596,7 @@ function contact(phone) {
     : "";
 }
 function caseLink(r) {
-  return `<button class="item ${r.area === "emergency" ? "red" : ""} ${selected === r.id ? "chosen" : ""}" data-act="case" data-key="${r.id}"><div class="row"><b>#${r.id} · ${esc(busOf(r))}</b>${tag(r.minutes ? r.minutes + " min" : r.status, r.urgent ? "coral" : r.area === "delays" ? "yellow" : "white")}</div><p>${esc(r.kind)} · ${at(r.created)}</p><p>${esc(r.details.slice(0, 115))}</p></button>`;
+  return `<button class="item ${r.area === "emergency" ? "red" : ""} ${selected === r.id ? "chosen" : ""}" data-act="case" data-key="${r.id}"><div class="row"><b>#${r.id} · ${esc(busOf(r))}</b>${tag(r.minutes ? r.minutes + " min" : r.status, r.urgent ? "coral" : r.area === "delays" ? "yellow" : "white")}</div><p>${isTeacherUpdate(r) ? esc(r.name) + " · " : ""}${esc(r.kind)} · ${at(r.created)}</p><p>${esc(r.details.slice(0, 115))}</p></button>`;
 }
 function ticketTable(items) {
   return table(
@@ -709,14 +714,21 @@ function stopRequestSummary(r) {
   const days = (Date.parse(r.end_day) - Date.parse(r.start_day)) / 86400000 + 1;
   const status =
     r.decision === "Pending" && r.end_day < data.day ? "Expired" : r.decision;
+  const notice = isTeacherUpdate(r);
+  const previous = r.role === "teacher" && r.decision === "Pending"
+    ? data.cases.find((item) => item.uid === r.uid && item.decision === "Approved" &&
+        item.start_day <= r.end_day && item.end_day >= r.start_day)
+    : null;
   return facts([
     ["Regular stop", r.base_stop + " · Route " + r.base_route],
-    ["Requested stop", r.new_stop + " · Route " + r.new_route],
+    ...(previous ? [["Existing change", previous.new_stop + " · Route " + previous.new_route +
+      " · " + format(previous.start_day) + " – " + format(previous.end_day)]] : []),
+    [notice ? "New stop" : "Requested stop", r.new_stop + " · Route " + r.new_route],
     ["From", format(r.start_day)],
     ["Through", format(r.end_day)],
     ["Duration", days + (days === 1 ? " day" : " days")],
-    ["Decision", status],
-  ]) + `<div class="item"><b>Reason for trip change</b><p class="trip-reason">${esc(r.reason ?? r.details) || "No reason recorded"}</p></div>`;
+    [notice ? "Update" : "Decision", notice ? "Teacher changed stop" : status],
+  ]) + (notice ? "<p>For information only. No approval needed.</p>" : `<div class="item"><b>Reason for trip change</b><p class="trip-reason">${esc(r.reason ?? r.details) || "No reason recorded"}</p></div>`);
 }
 function queries() {
   const list = all("queries").sort(
@@ -736,7 +748,7 @@ function queries() {
     ]),
     ["Urgent & open", openCases("queries").filter((r) => r.urgent).length],
   ];
-  return `<div class="stack"><div class="metrics">${stats.map((x) => metric(...x)).join("")}</div><div class="filter">${input("q", "Search ticket, name, ID or bus") + select("kind", "All categories", ["Pickup issue", "Stop change", "Safety", "Overcrowding", "Other"]) + select("state", "All statuses", ["New", "In progress", "Resolved"])}</div><div class="split">${card("Ticket Queue", ticketTable(result), tag(result.length + " tickets", "blue"))}<div id="detail">${detail(result.find((r) => r.id === selected) || result[0])}</div></div></div>`;
+  return `<div class="stack"><div class="metrics">${stats.map((x) => metric(...x)).join("")}</div><div class="filter">${input("q", "Search ticket, name, ID or bus") + select("kind", "All categories", ["Pickup issue", "Stop change", "Teacher stop update", "Safety", "Overcrowding", "Other"]) + select("state", "All statuses", ["New", "In progress", "Resolved"])}</div><div class="split">${card("Ticket Queue", ticketTable(result), tag(result.length + " tickets", "blue"))}<div id="detail">${detail(result.find((r) => r.id === selected) || result[0])}</div></div></div>`;
 }
 function emergency() {
   const list = all("emergency").filter((r) =>
@@ -1077,9 +1089,15 @@ document.addEventListener("click", async (e) => {
     }
     if (act === "inbox") {
       const list = data.cases.filter((r) => r.status !== "Resolved");
+      const notices = data.cases.filter(isTeacherUpdate);
+      if (notices.length) {
+        store.lastTeacherUpdate = notices[0].id;
+        el("dot").hidden = !list.some((r) => r.status === "New") && !data.pending?.length;
+      }
       return modal(
-        "Open reports",
-        list.map(caseLink).join("") || empty("No open reports."),
+        "Notifications",
+        (list.map(caseLink).join("") || empty("No open reports.")) +
+          (notices.length ? "<h3>Teacher stop updates</h3>" + notices.map(caseLink).join("") : ""),
       );
     }
     if (act === "account") return review(key);

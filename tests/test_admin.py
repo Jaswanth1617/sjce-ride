@@ -142,7 +142,7 @@ class OfficeTests(unittest.TestCase):
                 endDay=end,
             )
             self.call("d", "start", routes=["04"], bus="12")
-            self.change(1, 0, "Approve stop", confirmed=True)
+            self.assertEqual(self.call()["cases"][0]["status"], "Resolved")
             self.assertEqual(self.call("f", "state")["user"]["stop"], "Perumbakkam")
             self.assertIsNone(self.call("f", "ride-pass")["stopFrom"])
             for i, day in enumerate([start, end], 1):
@@ -164,6 +164,53 @@ class OfficeTests(unittest.TestCase):
             card = self.call("f", "ride-pass")
             self.assertEqual((card["route"], card["stopFrom"], card["stopUntil"]), ("04", None, None))
             self.assertEqual(self.call("f", "ride-pass")["stop"], "Perumbakkam")
+
+    def test_teacher_stop_change_and_exception(self):
+        with patch.object(ride, "now", return_value=1798250400) as clock:
+            now = ride.now()
+            today, tomorrow = ride.DAY(now), ride.DAY(now + 86400)
+            fields = dict(kind="Stop change", startDay=today, endDay=tomorrow,
+                          route="04", stop="Tambaram", intent="change")
+            self.assertTrue(self.call("f", "report", **fields)["applied"])
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Tambaram")
+            notice = self.call()["cases"][0]
+            self.assertEqual((notice["kind"], notice["status"]), ("Teacher stop update", "Resolved"))
+            with self.assertRaises(ride.Problem):
+                self.change(notice["id"], 0, "Resolve", text="Decline")
+            options = self.call("f", "stop-options")
+            self.assertEqual(options["teacherPeriod"]["end_day"], tomorrow)
+            self.assertIn({"route": "04", "stop": "Perumbakkam"}, options["places"])
+            fields.update(route="07", stop="Velachery", details="Exam duty", endDay=today)
+            with self.assertRaises(ride.Problem):
+                self.call("f", "report", **fields)
+            fields.update(intent="request")
+            rid = self.call("f", "report", **fields)["id"]
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Tambaram")
+            self.change(rid, 0, "Resolve", text="No service")
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Tambaram")
+            rid = self.call("f", "report", **fields)["id"]
+            self.change(rid, 0, "Approve stop", confirmed=True)
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Velachery")
+            self.call("d", "start", routes=["04"], bus="12")
+            self.assertNotIn("Bus 12 has started", str(self.call("f", "state")["messages"]))
+            clock.return_value = now + 86400
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Tambaram")
+            clock.return_value = now + 172800
+            self.assertEqual(self.call("f", "ride-pass")["stop"], "Perumbakkam")
+            fields.update(intent="change", startDay=ride.DAY(ride.now()), endDay=ride.DAY(ride.now()))
+            self.assertTrue(self.call("f", "report", **fields)["applied"])
+
+    def test_teacher_change_preserves_open_pickup(self):
+        day = ride.DAY(ride.now())
+        fields = dict(kind="Stop change", startDay=day, endDay=day,
+                      route="07", stop="Velachery")
+        self.call("f", "pickup", status="waiting")
+        with self.assertRaises(ride.Problem):
+            self.call("f", "report", **fields)
+        self.call("f", "pickup", status="cancelled")
+        self.call("d", "start", routes=["04"], bus="12")
+        self.assertTrue(self.call("f", "report", **fields)["applied"])
+        self.assertEqual(self.call("f", "ride-pass")["route"], "07")
 
     def test_stop_validation_and_rejection(self):
         day = ride.DAY(ride.now())

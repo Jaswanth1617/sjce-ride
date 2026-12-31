@@ -316,7 +316,7 @@ def api(action, p, env):
     with database() as c:
         result = ride.operate(c, token, action, p)
     if action == "report":
-        return deliver(result["id"])
+        return {**result, **deliver(result["id"])}
     return result
 
 

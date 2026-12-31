@@ -127,6 +127,8 @@ function stopProgress(report) {
   if (practice) return "Practice only";
   if (report.end_day < D.day)
     return report.status === "Approved" ? "Completed" : "Expired";
+  if (report.kind === "Teacher stop update")
+    return report.start_day > D.day ? "Scheduled" : "Stop updated";
   if (report.status === "Approved")
     return report.start_day > D.day
       ? "Approved · Scheduled"
@@ -134,30 +136,43 @@ function stopProgress(report) {
   return "Pending approval";
 }
 
+const teacherStopHelp = "Choose a stop and dates. Your pass updates on the start date. Only another change before the end date passes needs admin approval.";
+
+function stopActionLabel() {
+  return U.role === "teacher"
+    ? riderTamil("Change stop", "நிறுத்தத்தை மாற்று")
+    : riderTamil("Trip change", "பயண மாற்றம்");
+}
+
 async function requestStop() {
-  const { places, route, stop, day } = await api("stop-options");
+  const { places, route, stop, day, teacherPeriod: period } = await api("stop-options");
+  const teacher = U.role === "teacher";
+  const direct = teacher && !period;
+  const first = period?.start_day > day ? period.start_day : day;
+  const title = period ? "Request another change" : stopActionLabel();
   const routes = [...new Set(places.map(p => p.route))]
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   if (!places.length) {
     modal(
-      "Trip change",
+      title,
       "<p>No alternative stops are available. Contact the transport office through Support.</p>",
     );
     return;
   }
   modal(
-    "Trip change",
+    title,
     `<form class="stack" id="stop-request">
     <div class="panel mint small">Regular stop<br><b>${esc(stop)} · Route ${esc(route)}</b></div>
+    ${period ? `<div class="small"><b>${esc(period.stop)} · Route ${esc(period.route)}</b><br>${prettyDay(period.start_day)} – ${prettyDay(period.end_day)}<p>Another change needs admin approval. Your pass stays the same until approval.</p></div>` : ""}
     <label>New route<select class="field" required name="route"><option value="">Choose a route</option>${routes.map(id => `<option value="${esc(id)}">${riderTamil("Route ", "வழித்தடம் ")}${esc(id)}</option>`).join("")}</select></label>
     <label>New stop<select class="field" required disabled name="place"><option value="">Choose a route first</option></select></label>
-    <div class="ride-pair"><label>From<input required type="date" class="field" name="startDay" min="${day}" value="${day}"></label>
-    <label>Through<input required type="date" class="field" name="endDay" min="${day}" value="${day}"></label></div>
+    <div class="ride-pair"><label>From<input required type="date" class="field" name="startDay" min="${day}" value="${first}"></label>
+    <label>Through<input required type="date" class="field" name="endDay" min="${first}" value="${period?.end_day || day}"></label></div>
     <p id="stop-duration" class="small" aria-live="polite"></p>
-    <label>Reason for trip change<textarea required rows="2" class="field" maxlength="800" name="details" placeholder="Why do you need to change stops?"></textarea></label>
-    <p class="small">${practice ? "Practice account. This request stays in your test trip and cannot reach the office." : "After approval, your pass, pickup and return will use this stop for the selected dates. Your regular stop returns automatically."}</p>
+    ${direct ? "" : `<label>Reason for trip change<textarea required rows="2" class="field" maxlength="800" name="details" placeholder="Why do you need to change stops?"></textarea></label>`}
+    <p class="small">${practice ? "Practice account. This request stays in your test trip and cannot reach the office." : direct ? "No approval needed. The transport office gets a notification. Choose today to update your pass immediately." : period ? "" : "After approval, your pass, pickup and return will use this stop for the selected dates. Your regular stop returns automatically."}</p>
     <p role="alert" class="small"></p>
-    <button type="submit" class="action dark">${practice ? "Save test request" : "Send request"}</button>
+    <button type="submit" class="action dark">${direct ? "Change stop" : period ? "Request admin approval" : practice ? "Save test request" : "Send request"}</button>
   </form>`,
   );
   const form = $("#stop-request"),
@@ -171,7 +186,7 @@ async function requestStop() {
     });
     translatePanel(form);
   };
-  details.oninput = () => details.setCustomValidity("");
+  if (details) details.oninput = () => details.setCustomValidity("");
   const duration = () => {
     endDay.min = startDay.value || day;
     const days = (endDay.valueAsNumber - startDay.valueAsNumber) / 86400000 + 1;
@@ -194,7 +209,7 @@ async function requestStop() {
     const submit = $("button", form),
       selected = places[place.value];
     if (!selected || selected.route !== routeField.value || submit.disabled) return;
-    if (!details.value.trim()) {
+    if (details && !details.value.trim()) {
       details.setCustomValidity(riderTamil("Enter a reason.", "காரணத்தை உள்ளிடவும்."));
       details.reportValidity();
       return;
@@ -207,9 +222,18 @@ async function requestStop() {
         stop: selected.stop,
         startDay: startDay.value,
         endDay: endDay.value,
-        details: details.value.trim(),
+        ...(teacher ? { intent: direct ? "change" : "request" } : {}),
+        ...(details ? { details: details.value.trim() } : {}),
       });
-      if (form.isConnected && dlg.open)
+      if (result.applied) {
+        if (form.isConnected && dlg.open) {
+          if (startDay.value === day) {
+            await guard(showPass);
+          } else {
+            modal("Stop scheduled", `<div class="panel stack mint"><b>${esc(selected.stop)} · Route ${esc(selected.route)}</b><span>${prettyDay(startDay.value)} – ${prettyDay(endDay.value)}</span></div><p>Your pass will update on the start date.</p>`);
+          }
+        }
+      } else if (form.isConnected && dlg.open)
         modal(
           "Request #" + result.id,
           `<div class="panel stack mint"><b>${esc(selected.stop)} · Route ${esc(selected.route)}</b><span>${prettyDay(startDay.value)} – ${prettyDay(endDay.value)}</span></div>
