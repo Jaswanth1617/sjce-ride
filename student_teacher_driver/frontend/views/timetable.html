@@ -25,7 +25,10 @@
       <label for="filter"><span class="material-symbols-outlined" aria-hidden="true">search</span>
         <input type="search" id="filter" placeholder="Search route or stop" aria-label="Search route or stop">
       </label>
-      <p id="count" role="status">Loading routes…</p>
+      <div class="route-picker">
+        <p id="count" role="status">Loading routes…</p>
+        <button type="button" id="expand" aria-controls="services" aria-expanded="false" hidden>Show all</button>
+      </div>
       <div id="services"></div>
     </aside>
     <article id="summary-panel" hidden>

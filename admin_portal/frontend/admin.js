@@ -267,6 +267,11 @@ const colors = {
 const metric = (label, value, color, i) =>
   `<div class="card metric">${i ? `<i class="square ${color}">${i}</i>` : ""}<div><small>${label}</small><div class="num">${esc(value)}</div></div></div>`;
 const links = (a, id = "") => "#" + a + (id ? "/" + id : "");
+function timetableLink(label, style = "", route = "") {
+  const from = area === "fleet" ? "fleet" : "admin";
+  const query = route ? "&amp;route=" + encodeURIComponent(route) : "";
+  return `<a class="${style}" href="/views/timetable.html?from=${from}${query}">${icon("route")}${esc(label)}</a>`;
+}
 function navigate() {
   if (!data) return;
   const [page, key] = location.hash.slice(1).split("/");
@@ -303,7 +308,7 @@ function render() {
           : openCases(a).length;
       return `<a href="#${a}" data-page="${a}" class="${area === a ? "on" : ""}">${icon(ic)}${label}${n ? tag(n, a === "emergency" || a === "security" ? "coral" : "yellow") : ""}</a>`;
     })
-    .join("");
+    .join("") + timetableLink("Bus routes & timings");
   el("identity").innerHTML =
     `<span class="avatar lavender">${esc(user.name.slice(0, 1))}</span><div>${esc(user.name)}<small>${esc(user.scope)}</small></div>`;
   el("dot").hidden =
@@ -388,7 +393,7 @@ function dashboard() {
       )
     : "";
   return `<div class="stack">${banner}
- <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${pending ? btn("manage", "Manage transport", "lavender") : ""}${btn("fleet", "View fleet", "blue")}</div></div>
+ <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${pending ? btn("manage", "Manage transport", "lavender") : ""}${timetableLink("Bus routes", "btn green")}${btn("fleet", "View fleet", "blue")}</div></div>
  <div class="metrics">${metric("Total buses", Object.keys(data.buses).length, "blue", "directions_bus") + metric("Active buses", t.length, "green", "my_location") + metric("Live GPS", t.filter((t) => t.fresh).length, "green", "satellite_alt") + metric("Delayed buses", t.filter(delayOf).length, "yellow", "schedule") + metric("Emergencies", emergencies.length, "coral", "emergency")}</div>
  <div class="ministats">${btn("pickups", "Today's pickups · " + holds(h), "white")}${data.access.includes("queries") ? btn("queries", "Open queries · " + queriesOpen.length, "white") : ""}${pending ? btn("pending", "Approvals · " + pending.length, "white") : ""}${btn("emergency", "Replacements · " + emergencies.filter((r) => r.status === "Dispatched").length, "white")}</div>
  ${officeActions()}
@@ -568,6 +573,7 @@ function fleet() {
               .join(" / "),
           ],
         ])}
+ <div class="line">${t.routes.map(route => timetableLink(route + " timetable", "btn white", route)).join("")}</div>
  <div class="line">${contact(t.driver)}${btn("route", "View route", "green", t.id)}${btn("announce", "Send announcement", "blue", t.id)}${urgentOf(t) ? btn("case", "Manage incident", "coral", urgentOf(t).id) : ""}</div></div>`,
         tag(status(t), colors[status(t)]),
       )

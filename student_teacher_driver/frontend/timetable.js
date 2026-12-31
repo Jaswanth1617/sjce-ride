@@ -5,11 +5,33 @@ const clock = value => value ? value.slice(1) + " AM" : "Unlisted";
 const normalized = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 let map, layer, bounds, catalog, selected;
 
-if (sessionStorage.token) {
+const params = new URLSearchParams(location.search);
+const from = params.get("from");
+const adminView = sessionStorage.adminToken && ["admin", "fleet"].includes(from);
+if (adminView) {
+  const back = from === "fleet" ? "/admin#fleet" : "/admin#dashboard";
+  byId("access").href = document.querySelector(".brand").href = back;
+  byId("access").textContent = from === "fleet" ? "Back to fleet" : "Back to admin";
+} else if (sessionStorage.token) {
   byId("access").href = "/views/home.html";
   byId("access").textContent = "My ride";
 }
-function list() {
+const expand = byId("expand");
+function revealSelected() {
+  const active = services.querySelector('[aria-pressed="true"]');
+  if (!active) return;
+  const box = services.getBoundingClientRect(), item = active.getBoundingClientRect();
+  services.scrollTop += item.top - box.top - 75;
+  services.scrollLeft += item.left - box.left - 12;
+}
+function setExpanded(open) {
+  services.classList.toggle("expanded", open);
+  expand.setAttribute("aria-expanded", String(open));
+  expand.textContent = open ? "Collapse" : search.value ? "Show matches" : "Show all";
+  revealSelected();
+}
+expand.onclick = () => setExpanded(!services.classList.contains("expanded"));
+function list(autoSelect = true) {
   const q = normalized(search.value);
   const matches = Object.entries(catalog.routes).filter(([id, item]) =>
     [id, item.origin, ...Object.keys(item.stops).slice(0,-1)].some(s =>
@@ -22,12 +44,19 @@ function list() {
     button.append(badge, item.origin);
     button.dataset.route = id;
     button.setAttribute("aria-pressed", String(selected === id));
-    button.onclick = () => show(id);
+    button.onclick = () => {
+      show(id);
+      if (services.classList.contains("expanded")) setExpanded(false);
+    };
     services.append(button);
   }
+  expand.hidden = matches.length < 2;
   if (!matches.length) byId("summary-panel").hidden = true;
-  else if (!matches.some(([id]) => id === selected) || byId("summary-panel").hidden)
-    show(matches[0][0]);
+  else if (autoSelect) {
+    const next = matches.some(([id]) => id === selected) ? selected : matches[0][0];
+    if (next !== selected || byId("summary-panel").hidden) show(next);
+  }
+  setExpanded(!expand.hidden && services.classList.contains("expanded"));
 }
 function fit() {
   if (bounds) map.fitBounds(bounds, {padding:[37,43], maxZoom:15, animate:false});
@@ -35,7 +64,9 @@ function fit() {
 function show(id) {
   selected = id;
   const route = catalog.routes[id];
-  history.replaceState(null, "", "?route=" + id);
+  const query = new URLSearchParams({route: id});
+  if (adminView) query.set("from", from);
+  history.replaceState(null, "", "?" + query);
   for (const b of services.children) b.setAttribute("aria-pressed", String(b.dataset.route === id));
   const stops = Object.keys(route.stops);
   byId("summary-panel").hidden = false;
@@ -90,19 +121,19 @@ async function boot() {
   const response = await fetch("/assets/sjce-routes.json");
   if (!response.ok) throw new Error("Unavailable");
   catalog = await response.json();
-  const requested = new URLSearchParams(location.search).get("route");
-  const id = Object.hasOwn(catalog.routes, requested) ? requested : "E72";
-  search.addEventListener("input",list);
+  const requested = params.get("route")?.toUpperCase();
+  const known = Object.hasOwn(catalog.routes, requested);
+  const id = known ? requested : requested ? null : "E72";
+  search.addEventListener("input", () => list());
   search.addEventListener("keydown", e => {
     if (e.key === "Enter" && services.firstChild) services.firstChild.click();
   });
   selected = id;
-  list();
-  show(id);
-  const active = services.querySelector('[aria-pressed="true"]');
-  if (active) {
-    services.scrollTop = active.offsetTop - services.offsetTop - 75;
-    services.scrollLeft = active.offsetLeft - services.offsetLeft - 12;
+  list(Boolean(id));
+  if (requested && !known) {
+    // Do not present another bus's timetable as the assigned journey.
+    byId("count").textContent = "Route not listed. Choose a published route.";
+    setExpanded(true);
   }
 }
 boot().catch(() => byId("count").textContent = "Could not load the timetable. Reload to try again.");

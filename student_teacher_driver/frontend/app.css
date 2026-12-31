@@ -923,6 +923,29 @@ html[lang="ta"] [data-page="home"] .text-display-lg-mobile {
   font-size:25px;
 }
 
+[data-page="home"] header { gap:8px; }
+[data-page="home"] header > div,
+[data-page="home"] header > div > div { min-width:0; }
+[data-page="home"] header > div > div > span {
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+[data-page="home"] header .letter,
+[data-page="home"] header > button { flex:none; }
+#bus-routes {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  flex:none; min-height:44px; margin-left:auto; text-decoration:none;
+  background:#e2f3eb; border-color:#bddccd; color:#123c32;
+  font-size:13px; box-shadow:inset 0 -3px 0 #123c3208;
+}
+#bus-routes span { font-size:20px; }
+#bus-routes:focus-visible { outline:2px solid var(--accent); }
+@media (max-width:360px) {
+  #bus-routes { font-size:12px; padding:8px; gap:4px; }
+}
+@media (max-width:340px) {
+  [data-page="home"] header .letter { display:none; }
+}
+
 /* Keep the pickup action within reach. Expand still uses the full viewport. */
 [data-page="home"] header + section:not(.mapwide) { height:clamp(165px,29dvh,285px); }
 [data-page="home"] main { gap:12px; padding-top:12px; }

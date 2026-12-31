@@ -340,7 +340,7 @@ function homeTools(held) {
     tools.id = "ride-tools";
     $("#route-timeline").before(tools);
     tools.innerHTML = `<div class="ride-tools">${[
-      ["route", riderTamil("Route", "வழித்தடம்")],
+      ["route", riderTamil("My journey", "என் பயணம்")],
       ["alarm", riderTamil("Reminders", "நினைவூட்டல்")],
       ["local_parking", riderTamil("Find bus", "பேருந்து")],
       ["calendar_month", riderTamil("Calendar", "நாட்காட்டி")],

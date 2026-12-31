@@ -24,6 +24,8 @@ aside,article{background:white;border-radius:26px;border:1px solid #dee7e1;box-s
 aside{padding:16px;position:sticky;top:12px;min-width:0}
 aside label{background:#f5f7f5;gap:8px;border-radius:14px;border:1px solid #dde5e1;padding:0 12px}
 input{background:none;border:0;color:#133c32;width:100%;min-width:0;outline:0;font-size:16px;height:46px}
+.route-picker{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#expand{display:none}
 #count{padding:14px 5px 10px}
 #services{overflow:auto;max-height:calc(100dvh - 190px);scrollbar-width:thin;padding:4px}
 #services button{display:flex;align-items:center;gap:11px;width:100%;padding:12px 9px;border-radius:14px;text-align:left;font:500 16px Outfit}
@@ -58,8 +60,11 @@ footer{padding:34px 0;text-align:center;line-height:1.6}
   .access{padding:10px 12px;font-size:14px}
   aside{position:static;padding:12px;margin-bottom:15px;border-radius:20px}
   #count{padding:9px 3px 5px;font-size:13px}
+  #expand:not([hidden]){display:block;font:600 14px Outfit;min-height:44px;padding:8px 10px;color:#12604b;text-decoration:underline;text-underline-offset:3px}
+  #services.expanded{display:grid;grid-template-columns:minmax(0,1fr);max-height:46dvh;scrollbar-width:thin}
+  #services.expanded button{white-space:normal}
   #services{display:flex;gap:6px;overflow:auto;max-height:none;scrollbar-width:none}
-  #services button{padding:7px;gap:7px;white-space:nowrap;background:#f6f8f6;width:auto;font-size:14px}
+  #services button{min-height:44px;padding:7px;gap:7px;white-space:nowrap;background:#f6f8f6;width:auto;font-size:14px}
   #services strong{min-width:40px;font-size:13px}
   article{padding:16px;border-radius:22px}
   #map{height:340px;max-height:46dvh;margin-top:14px}

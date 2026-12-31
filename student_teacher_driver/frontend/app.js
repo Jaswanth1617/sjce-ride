@@ -925,6 +925,9 @@ function rider() {
           "</div>",
       );
     }
+    const routesLink = $("#bus-routes");
+    routesLink.href = "/views/timetable.html?route=" + encodeURIComponent(U.route);
+    put($("b", routesLink), riderTamil("Bus routes", "வழித்தடங்கள்"));
     draw(host, path);
     put($(".mapwrap+div span:last-child", host), statusGPS());
     $(".mapwrap+div span:first-child", host).style.background = T?.fresh
@@ -1022,7 +1025,7 @@ function rider() {
             : riderTamil("Confirm attendance at your assigned stop.", "உங்கள் நிறுத்தத்தில் வருகையை உறுதிசெய்யவும்."),
     );
     timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} ${riderTamil("journey", "பயணம்")}</h2>
-      <a class="pill" href="/views/timetable.html?route=${encodeURIComponent(U.route)}">${riderTamil("Bus routes & timings", "வழித்தடங்கள் மற்றும் நேரங்கள்")}</a>
+      <a class="pill" href="${esc(routesLink.getAttribute("href"))}">${riderTamil("Bus routes & timings", "வழித்தடங்கள் மற்றும் நேரங்கள்")}</a>
       ${D.timetable ? '<p class="small">2025–26 · Morning schedule, IST · Approximate map</p>' : ""}<div>${path
       .map((s, i) => {
         const current = T && i === T.idx && T.phase !== "ended",

@@ -9,6 +9,7 @@ Students and teachers use the same rider screens. Their accounts have separate p
 | Task | Source |
 | --- | --- |
 | Sign in or register | [Login](frontend/views/login.html) |
+| Browse all pickup stops and morning times | [Bus routes](frontend/views/timetable.html) next to the notification bell on Home |
 | Track a bus and request pickup | [Home](frontend/views/home.html) · [Hold My Place](frontend/views/hold.html) |
 | Configure reminders and permissions | [Alarms](frontend/views/alarm.html) · [GPS](frontend/views/gps.html) · [Language](frontend/views/language.html) |
 | View a rider profile or report an issue | [Profile](frontend/views/profile.html) · [Support](frontend/views/support.html) |
@@ -37,6 +38,7 @@ Sign in with a register number for students, a teacher ID for teachers or a ten-
 ## What is connected
 
 - Sign-in checks credentials and role on the server. Passwords use salted scrypt. Sessions expire after 12 hours and logout revokes the token. No passwords are persisted in the browser by the app.
+- Tap **Bus routes** on Home to open the published timetable. Search by route code or stop, or tap **Show all** on mobile. Browsing does not change your bus pass. Tap **My ride** to return.
 - Teachers can use **Change stop** on Home or Support once per selected period without approval. Starting today opens the updated pass immediately. For another change before the period ends, use the same button to request admin approval. Cancel any open pickup before changing today's stop.
 - Students use **Trip change** on Home or Support. Select a listed stop and route, set both dates and submit. Track the decision in **Support → My reports**. An approved change applies to morning pickup and evening drop-off for the selected dates, inclusive in India time. The regular assignment resumes automatically afterward. Practice requests stay in the test trip.
 - The transport office provisions accounts. When college email registration is configured, teachers and drivers can also apply with email verification and office approval. Use the admin portal for application approvals and ticket review. Password resets remain local operator commands.

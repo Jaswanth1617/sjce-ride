@@ -84,6 +84,42 @@ with server.make_server(
                 full_page=True,
             )
 
+    def check_timetable(page, role):
+        admin_view = role == "admin"
+        button = page.get_by_role("link", name="Bus routes", exact=True)
+        button.wait_for()
+        if not admin_view:
+            assert button.bounding_box()["y"] < 100
+            assert button.get_attribute("href").endswith("?route=04")
+        button.click()
+        page.locator('#services [data-route="E43"]').wait_for(state="attached")
+        assert page.locator("#services button").count() == 62
+        if not admin_view:
+            # Synthetic route 04 is outside the published directory.
+            assert page.locator("#summary-panel").is_hidden()
+        page.locator("#filter").fill("E43")
+        page.locator("#badge").get_by_text("E43", exact=True).wait_for()
+        assert "Chengalpet" in page.locator("#origin").inner_text()
+        assert "5:45 AM" in page.locator("#stops").inner_text()
+        assert page.locator("#stops li").count() == 10
+        if role == "student":
+            page.goto(base + "/views/timetable.html?route=E43")
+            page.locator('#services [data-route="E43"][aria-pressed=true]').wait_for()
+            assert page.locator("#filter").input_value() == ""
+        page.locator("#map.leaflet-container").wait_for()
+        snap(page, role + "-routes")
+        page.locator("#filter").fill("")
+        if page.viewport_size["width"] < 750:
+            page.get_by_role("button", name="Show all").click()
+            page.locator('#services.expanded [data-route="E52"]').click()
+            page.get_by_text("Only the starting point", exact=False).wait_for()
+            assert page.locator("#preview").is_hidden()
+        page.locator("#access").click()
+        if admin_view:
+            page.locator(".campus-actions").wait_for()
+        else:
+            page.locator("#bus-routes").wait_for()
+
     try:
         p = tab("student", "22CS1048")
         if p.locator("#trip-choice span").inner_text() == "Towards home":
@@ -94,6 +130,7 @@ with server.make_server(
         p.locator("#stop-request [name=details]").wait_for()
         p.locator("dialog button").first.click()
         snap(p, "home")
+        check_timetable(p, "student")
         p.get_by_role("button", name="Reminders", exact=True).first.click()
         snap(p, "reminders")
         p.locator("input[name=walk]").fill("6")
@@ -140,6 +177,8 @@ with server.make_server(
         p.locator("#profile-pass").wait_for()
         snap(p, "profile")
         f = tab("teacher", "FAC-402", 360)
+        snap(f, "teacher-home")
+        check_timetable(f, "teacher")
         f.get_by_role("link", name="Bus pass", exact=True).click()
         f.locator("#digital-pass").get_by_text("FAC-402", exact=False).wait_for()
         assert not f.locator("dialog canvas, dialog input, #verify").count()
@@ -230,6 +269,13 @@ with server.make_server(
         d.locator("dialog button").first.click()
         a.locator('[data-page="dashboard"]:visible').first.click()
         snap(a, "admin")
+        a.get_by_role("link", name="Bus routes & timings").wait_for()
+        check_timetable(a, "admin")
+        a.get_by_role("button", name="View fleet", exact=True).click()
+        a.get_by_role("link", name="04 timetable").click()
+        a.get_by_role("link", name="Back to fleet").click()
+        a.get_by_role("link", name="04 timetable").wait_for()
+        a.locator('[data-page="dashboard"]:visible').first.click()
         for act in ["calendar", "planning", "passes", "late", "analytics"]:
             a.locator('[data-act="' + act + '"]').first.click()
             a.locator("dialog[open]").wait_for()
@@ -260,6 +306,7 @@ with server.make_server(
         a.locator("dialog [data-act=close]").click()
         a.set_viewport_size({"width": 365, "height": 790})
         snap(a, "office-phone")
+        check_timetable(a, "admin")
         for action, status in [("suspend", "Suspended"), ("resume", "Active")]:
             a.locator('[data-act="passes"]').first.click()
             a.locator(f'dialog [data-key="{action}"]').click()
