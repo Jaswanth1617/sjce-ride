@@ -40,12 +40,12 @@ class AdapterUnitTests(unittest.TestCase):
         self.assertTrue(stmts[1].startswith("CREATE INDEX idx"))
 
     def test_pg_row_matches_sqlite_row_semantics(self):
-        row = db.PgRow(("id", "role", "name"), (7, "student", "Karthik S."))
+        row = db.PgRow(("id", "role", "name"), (7, "student", "Test Rider"))
         self.assertEqual(row["id"], 7)
         self.assertEqual(row[1], "student")
         self.assertEqual(len(row), 3)
-        self.assertEqual(tuple(row), (7, "student", "Karthik S."))
-        self.assertEqual(dict(row), {"id": 7, "role": "student", "name": "Karthik S."})
+        self.assertEqual(tuple(row), (7, "student", "Test Rider"))
+        self.assertEqual(dict(row), {"id": 7, "role": "student", "name": "Test Rider"})
 
     def test_postgres_schema_covers_all_sqlite_tables_and_indexes(self):
         sqlite_schema = (ride.ROOT / "shared/schema.sql").read_text(encoding="utf-8")
@@ -87,6 +87,34 @@ class AdapterUnitTests(unittest.TestCase):
         payload = b"".join(body).decode()
         self.assertIn('"database": "postgres"', payload)
         self.assertIn('"storage": true', payload)
+
+    def test_public_uses_preprovisioned_data_only(self):
+        with patch.dict(os.environ, VERCEL_ENV="production",
+                        RIDE_PRODUCTION_DB_URL="postgresql://restricted/db",
+                        DATABASE_URL="postgresql://other/db",
+                        RIDE_INTEGERATION_DB_URL="postgresql://preview/db",
+                        RIDE_TRIAL="not-used", RIDE_SETUP_KEY="x"*40):
+            self.assertEqual(db.database_url(), "postgresql://restricted/db")
+            self.assertIsNone(index.practice_config())
+            self.assertFalse(index.run("config", {}, {})["signup"])
+            with self.assertRaises(ride.Problem) as denied:
+                index.run("setup", {"key": "x"*40}, {})
+            self.assertEqual(denied.exception.status, 403)
+            with patch.object(index, "_ensure_pg_init") as ddl, patch.object(
+                index, "stored_request"
+            ) as blob, patch.object(index.server, "api", return_value={"ok": True}):
+                self.assertTrue(index.run("login", {}, {})["ok"])
+                ddl.assert_not_called()
+                blob.assert_not_called()
+            with patch.object(db, "open_postgres", side_effect=RuntimeError("offline")):
+                status = []
+                index.app({"PATH_INFO": "/api/health", "REQUEST_METHOD": "GET"},
+                          lambda s, h: status.append(s))
+                self.assertTrue(status[0].startswith("503"))
+            with patch.dict(os.environ, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF="integeration"):
+                self.assertEqual(db.database_url(), "postgresql://preview/db")
+            with patch.dict(os.environ, VERCEL_ENV="development"):
+                self.assertEqual(db.database_url(), "postgresql://other/db")
 
     def test_preview_connection_is_separate_and_does_not_fall_back(self):
         with patch.dict(os.environ, VERCEL_ENV="preview", VERCEL_GIT_COMMIT_REF="integeration",

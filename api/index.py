@@ -66,8 +66,8 @@ def preview():
 
 
 def practice_config():
-    # An explicitly connected preview authenticates against its own database.
-    if preview() and storage.is_postgres():
+    # A provisioned database is the sole authority for all account credentials.
+    if storage.provisioned_production() or (preview() and storage.is_postgres()):
         return None
     raw = os.getenv("RIDE_PREVIEW_TRIAL" if preview() else "RIDE_TRIAL")
     if not raw:
@@ -162,6 +162,11 @@ def run(action, p, env):
         "Unsupported deployment environment.",
         503,
     )
+    if storage.provisioned_production():
+        if action == "setup":
+            raise ride.Problem("Administrator setup is disabled.", 403)
+        if action in ("activate", "register", "otp"):
+            raise ride.Problem("Contact the transport office to activate your account.", 403)
     if action == "config":
         return server.api(action, p, env)
     if action == "login":
@@ -201,8 +206,8 @@ def transact(action, p, env, practice=None):
     if practice:
         path = practice["path"]
     elif storage.is_postgres():
-        # Preview uses a restricted role against an already provisioned schema.
-        if not preview():
+        # Restricted Vercel logins may use tables, never create or change them.
+        if not preview() and not storage.provisioned_production():
             _ensure_pg_init()
         return server.api(action, p, env)
     elif preview():
@@ -301,7 +306,7 @@ def app(environ, start_response):
         if op == "health" and environ["REQUEST_METHOD"] in ("GET", "POST"):
             postgres = storage.is_postgres()
             configured = postgres or bool(os.getenv("BLOB_READ_WRITE_TOKEN"))
-            if preview() and postgres:
+            if postgres and (preview() or storage.provisioned_production()):
                 with storage.connect_postgres_transaction() as c:
                     # Check a real server-side read without exposing any account data.
                     state = c.execute(
@@ -309,7 +314,7 @@ def app(environ, start_response):
                         "EXISTS (SELECT 1 FROM transport_network WHERE id = 1) AS routes"
                     ).fetchone()
                     ride.require(state["accounts"] and state["routes"],
-                                 "Preview data is not ready.", 503)
+                                 "Transport data is not ready.", 503)
             elif preview():
                 ride.require(configured, "Preview storage is unavailable.", 503)
                 # Probe the same private store used at sign-in, without writing.

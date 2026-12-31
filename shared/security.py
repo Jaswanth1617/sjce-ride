@@ -46,6 +46,8 @@ REDACT_KEYS = frozenset(
         "ride_preview_setup_key",
         "ride_setup_key",
         "database_url",
+        "ride_production_db_url",
+        "ride_integeration_db_url",
         "supabase_db_url",
         "apikey",
         "api_key",

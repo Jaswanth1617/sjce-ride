@@ -2,6 +2,19 @@
 
 The web server and Vercel API can use the same Supabase PostgreSQL database. Without a database URL, local installs use SQLite and the hosted app uses its existing private Blob snapshot. A configured PostgreSQL connection failure returns an error rather than switching databases.
 
+## Public SJCE Ride deployment
+
+The public Vercel project uses the existing private `sjce_ride` schema in **sjce ride data**.
+Set `RIDE_PRODUCTION_DB_URL` only in the Production environment, as a sensitive server variable.
+Use a dedicated runtime role and the Supabase transaction pooler. This mode skips schema
+initialization, disables practice logins and first-admin setup, and checks the account and
+transport tables on the health endpoint. The public app never provides a test OTP.
+
+The protected integration deployment uses its own credential for the same records.
+Changes to users, passwords, trips and routes are shared. Do not run migrations or destructive
+tests from the preview. Use a separate disposable database for automated integration tests.
+Previous Blob snapshots remain separate. Switching back does not copy new changes into them.
+
 ## Choose the database
 
 1. Install dependencies with `python -m pip install -r requirements.txt`. For local development, copy [.env.example](.env.example) to `.env`. Never commit the populated file.
@@ -13,7 +26,7 @@ The web server and Vercel API can use the same Supabase PostgreSQL database. Wit
 
 Use the separate `sjce-ride-integeration` Vercel project for previews from the `integeration` branch. Set `RIDE_INTEGERATION_DB_URL` as a sensitive preview variable only. The preview expects a provisioned private `sjce_ride` schema, transport network and accounts. Its runtime role needs table data access and sequence usage, with no schema creation rights. The preview never runs schema initialization. Practice sign-in is disabled when this preview database is configured.
 
-The preview has its own test accounts and transport network. To upgrade the original 16-table preview, run [the Bus 2.0 upgrade](scripts/upgrade_bus2_preview.sql) once in a transaction as the schema owner before deploying. It adds eight tables with row security and grants the existing preview role access. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep production credentials and data separate from the preview.
+The protected preview shares the production accounts and transport network. To upgrade the original 16-table preview, run [the Bus 2.0 upgrade](scripts/upgrade_bus2_preview.sql) once in a transaction as the schema owner before deploying. It adds eight tables with row security and grants the existing preview role access. The preview health endpoint checks for an account and route configuration before reporting PostgreSQL ready. Other previews without this setting continue to use their isolated Blob store. Merging this code to main does not configure production. Keep the two runtime credentials separate and keep the preview access restricted.
 
 ### Testing registration
 

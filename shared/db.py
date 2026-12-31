@@ -39,6 +39,11 @@ DATABASE_ERRORS = (
 INIT_LOCK_KEY = 4_920_184_731
 
 
+def provisioned_production():
+    """Only the public Vercel deployment may use the restricted production role."""
+    return os.getenv("VERCEL_ENV") == "production" and bool(os.getenv("RIDE_PRODUCTION_DB_URL"))
+
+
 def database_url():
     """Return the configured PostgreSQL connection URL, or None for SQLite mode."""
     if os.getenv("VERCEL_ENV") == "preview":
@@ -47,6 +52,8 @@ def database_url():
         if ref and ref != "integeration":
             return None
         return os.environ.get("RIDE_INTEGERATION_DB_URL") or None
+    if provisioned_production():
+        return os.environ["RIDE_PRODUCTION_DB_URL"]
     return os.environ.get("DATABASE_URL") or os.environ.get("SUPABASE_DB_URL") or None
 
 
