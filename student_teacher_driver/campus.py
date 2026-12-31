@@ -40,6 +40,7 @@ def calendar(c, net, day):
     if event:
         dayplan.update({k: v for k, v in event.items() if v and k != "day"})
         dayplan["closed"] = bool(event["closed"])
+        dayplan["dayOverride"] = event["day"] == day
     return dayplan
 
 
@@ -168,6 +169,13 @@ def enrich(c, u, t, d, net):
     d["service"] = plan
     d["suggestedDirection"] = service_direction(plan, d["now"])
     d["slots"] = {k: plan.get(k) for k in ("college", "home")}
+    if not plan.get("dayOverride"):
+        if u["role"] == "driver":
+            d["starts"] = ride.schedule.departures(net)
+        elif u["route"] in net["published"]:
+            d["slots"]["college"] = ride.schedule.departures(net)[u["route"]]
+            if d["direction"] == "college":
+                d["timetable"] = ride.schedule.times(net, u["route"])
     if t:
         d["slots"][t["direction"]] = t["slot"]
     d["calendar"] = rows(

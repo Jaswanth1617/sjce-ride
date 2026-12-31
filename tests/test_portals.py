@@ -45,6 +45,7 @@ class PortalLayoutTests(unittest.TestCase):
             "live",
             "profile",
             "routes",
+            "timetable",
             "support",
         ):
             for extension in ("html", "css"):

@@ -139,7 +139,8 @@ def state(c, u, scope):
                 x[0]
                 for x in c.execute("SELECT route FROM claims WHERE trip=?", (t["id"],))
             ]
-            t["fresh"] = bool(t["gps"] and stamp - t["gps"] <= 45)
+            t["fresh"] = ride.fresh_gps(t, stamp)
+            t["fixAt"] = min(t["gps"], t.get("gps_ts") or t["gps"]) if t["gps"] else None
             t["eta"] = ride.estimates(c, t)
             t["riders"] = len(ride.audience(c, t))
         data.update(

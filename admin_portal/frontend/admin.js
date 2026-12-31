@@ -424,7 +424,7 @@ function mapCard(tall) {
     .slice(0, 4)
     .map(([key, value]) => `<span><b class="${value}"></b>${key}</span>`)
     .join("")}</div>
- <p>${list.length ? "Lines show planned road routes. Bus markers show the latest fresh GPS positions." : "Showing scheduled routes. No matching live trips."}</p>`;
+ <p>${list.length ? "Lines are estimates. Dashed lines show stop order only. Bus pins require current GPS." : "Schedule only · approximate paths. Filter by route to view one service."}</p>`;
   const summary =
     !tall && t
       ? `<div class="item"><div class="row"><h3>Bus ${t.bus} · ${esc(t.name)}</h3>${tag(status(t), colors[status(t)])}</div><div class="row"><p>${esc(t.path[t.idx])} · ${t.fresh ? "Live GPS" : "GPS unavailable"}</p>${btn("fleet", "View details", "dark", t.id)}</div></div>`
@@ -440,7 +440,7 @@ function draw(old) {
   const key = JSON.stringify([
     area,
     localStorage.mapTiles,
-    data.routes,
+    data.routes, filters.route,
     list.map((t) => [t.id, t.bus, t.gps, t.fresh, status(t)]),
   ]);
   if (map && old && mapKey === key) {
@@ -454,7 +454,7 @@ function draw(old) {
   RideMap.addBasemap(map, RideMap.streetsEnabled(data.tiles));
   const paths = list.length
     ? list.map((t) => t.path)
-    : Object.values(data.routes);
+    : filters.route && data.routes[filters.route] ? [data.routes[filters.route]] : Object.values(data.routes);
   const coords = [];
   const stops = new Map();
   const routePalette = [
@@ -469,7 +469,7 @@ function draw(old) {
       path.map((s) => data.points[s]),
       color,
       4.5,
-      { borderColor, arrowSpacing: 2600 },
+      { borderColor, arrowSpacing: 2600, arrows: paths.length <= 3 },
     );
     coords.push(...road.line);
     path.forEach((name, i) => stops.set(name, road.stops[i]));
@@ -486,7 +486,7 @@ function draw(old) {
     })
       .addTo(map)
       .bindTooltip(esc(s), {
-        permanent: true,
+        permanent: campus || stops.size <= 8,
         direction: "top",
         offset: [0, -5],
         className: "stop",
@@ -495,7 +495,8 @@ function draw(old) {
   for (const t of list.filter((t) => t.fresh)) {
     const pos = [t.lat, t.lon];
     coords.push(pos);
-    L.marker(pos, {
+    const pin = L.marker(pos, {
+      pane: "vehicles",
       title: "Bus " + t.bus,
       icon: L.divIcon({
         className: "pin " + colors[status(t)],
@@ -508,6 +509,8 @@ function draw(old) {
         focusBus = t.id;
         render();
       });
+    const stale = setTimeout(() => pin.remove(), Math.max(0, 45 - data.now + t.fixAt) * 1000);
+    pin.once("remove", () => clearTimeout(stale));
   }
   map.routes = coords;
   if (coords.length) {
@@ -1250,7 +1253,7 @@ function management() {
 function addRoute() {
   const routes = Object.values(data.routes);
   const campus = routes[0]?.at(-1);
-  const slots = campus
+  const slots = campus && data.slots.college && data.slots.home
     ? `<p>Use the current trip times of ${esc(data.slots.college)} and ${esc(data.slots.home)}. End at ${esc(campus)}.</p>`
     : '<div class="pair"><label>To college<input type="time" name="college" required></label><label>To home<input type="time" name="home" required></label></div>';
   modal(

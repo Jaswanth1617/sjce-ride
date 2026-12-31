@@ -32,6 +32,7 @@ const tamilCopy = new Map(Object.entries({
   "At least 15 characters":"குறைந்தது 15 எழுத்துகள்","Confirm password":"கடவுச்சொல்லை உறுதிசெய்க",
   "Re-enter your password":"மீண்டும் உள்ளிடவும்","Get OTP":"OTP பெறுக","One-time password":"ஒருமுறை கடவுச்சொல்",
   "Verify OTP":"OTP சரிபார்க்கவும்","Verify your number":"கைபேசி எண்ணைச் சரிபார்க்கவும்",
+  "Bus routes & timings":"வழித்தடங்கள் மற்றும் நேரங்கள்",
   "College activation link":"கல்லூரி வழங்கிய செயல்படுத்தும் இணைப்பு",
   "Paste your private link":"உங்கள் தனிப்பட்ட இணைப்பை ஒட்டவும்",
   "Continue":"தொடரவும்","Activate account":"கணக்கைச் செயல்படுத்துக",

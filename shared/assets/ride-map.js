@@ -47,6 +47,14 @@ function addCampusMap(map) {
     map.unproject([2958 * 256, 1898 * 256], 12),
     map.unproject([2962 * 256, 1902 * 256], 12),
   );
+  // A regional street layer remains available outside the campus tile grid.
+  const region = map.createPane("regionalMap");
+  region.style.zIndex = "180";
+  region.style.pointerEvents = "none";
+  L.tileLayer("/assets/campus/{x}-{y}.svg", {
+    pane: "regionalMap", bounds: [[12.38, 79.65], [13.34, 80.4]],
+    minNativeZoom: 9, maxNativeZoom: 9, minZoom: 5, maxZoom: 20, noWrap: true,
+  }).addTo(map);
   L.tileLayer("/assets/campus/{x}-{y}.svg", {
     pane: "campusMap",
     bounds,
@@ -106,6 +114,43 @@ function routeArrows(line, spacingMeters = 1800) {
   return arrows;
 }
 
+// Standard encoded polyline, five decimal places. Decode only the selected line.
+function decodeLine(text) {
+  const pts = [], totals = [0, 0];
+  let i = 0;
+  while (i < text.length) {
+    for (let axis = 0; axis < 2; ++axis) {
+      let shift = 0, value = 0, next;
+      do {
+        next = text.charCodeAt(i++) - 63;
+        value |= (next & 31) << shift;
+        shift += 5;
+      } while (next >= 32);
+      totals[axis] += value & 1 ? ~(value >> 1) : value >> 1;
+    }
+    pts.push(totals.map(n => n / 100000));
+  }
+  return pts;
+}
+let publishedPaths;
+function collegeShape(points) {
+  if (typeof sjcePaths === "undefined") return;
+  publishedPaths ??= Object.entries(sjcePaths).map(([key, encoded]) => ({
+    stops: decodeLine(key), encoded,
+  }));
+  for (const route of publishedPaths) {
+    if (route.stops.length !== points.length) continue;
+    for (const reverse of [false, true]) {
+      const match = route.stops.every((p, i) =>
+        segmentMeters(p, reverse ? points.at(-1 - i) : points[i]) < 300);
+      if (!match) continue;
+      const [line, pins] = route.encoded.map(decodeLine);
+      if (reverse) { line.reverse(); pins.reverse(); }
+      return {line, stops: pins, approximate: true};
+    }
+  }
+}
+
 const RideMap = {
   streetsEnabled(defaultValue = true) {
     const preference = localStorage.getItem("mapTiles");
@@ -117,11 +162,14 @@ const RideMap = {
   },
 
   addBasemap(map, showStreets) {
+    // Vehicle positions must remain visible even beside permanent stop labels.
+    map.createPane("vehicles").style.zIndex = "670";
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution(
       '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     );
     addCampusMap(map);
+    map.attributionControl.addAttribution('<a href="https://github.com/ungalsoththu/ChennaiGTFS">UngalSoththu / ChennaiGTFS</a> · OSRM');
     if (!showStreets) return;
     let removed = false;
     let activeLayer = null;
@@ -214,10 +262,11 @@ const RideMap = {
     const key = points
       .map(([lat, lon]) => lat.toFixed(6) + "," + lon.toFixed(6))
       .join(";");
-    const shape = rideRoadRoutes[key];
+    const shape = (typeof rideRoadRoutes !== "undefined" && rideRoadRoutes[key]) || collegeShape(points);
     if (!shape) {
-      L.layerGroup([], { attribution: "Road preview unavailable" }).addTo(layer);
-      return { line: [], stops: points };
+      L.polyline(points, { color, weight: 3, dashArray: "5 9", opacity: 0.72 })
+        .addTo(layer).bindTooltip("Stop order only · road path unavailable");
+      return { line: points, stops: points, schematic: true };
     }
     const lineOpts = {
       interactive: false,

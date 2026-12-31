@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 4096 4096">
+<!-- OpenFreeMap © OpenMapTiles. Data © OpenStreetMap contributors, ODbL. -->
+<rect width="4096" height="4096" fill="#f0efe9"/>
+<path fill="#e3e5eb" d="M60,100 27,95 49,50 46,-64 140,-64 78,99 62,111 60,100"/>
+<path fill="#a9d9f5" fill-rule="evenodd" d="M-64,443 -31,442 -1,449 2,458 -12,494 -5,498 -13,504 -16,533 -35,561 -36,575 -64,608 -64,443M33,266 -4,264 -28,226 -64,206 -26,219 10,254 9,243 20,236 9,227 16,227 24,240 26,260 33,266M-64,4160 -64,630 -37,589 -6,512 53,190 145,-64 4160,-64 4160,4160 -64,4160"/>
+<path stroke="#95d1ef" fill="none" stroke-width="13" d="M-83,494 -28,515 -5,497"/>
+<g stroke-linecap="round" stroke-linejoin="round" fill="none">
+<path stroke="#fff" stroke-width="29" d="M-9,308 -31,302"/>
+<path stroke="#ffce71" stroke-width="34" d="M27,144 21,142 22,124 6,115 -21,78 -64,42M-64,256 -31,288 -29,297 -33,307 -58,322M-61,258 -64,257"/>
+<path stroke="#ffbb68" stroke-width="41" d="M-57,319 -56,320M-56,315 -55,286 -64,261M-64,260 -54,286 -56,315 -64,328"/>
+</g>
+<g font-family="Arial,sans-serif" font-size="154" font-weight="600" text-anchor="middle" fill="#536579" stroke="#fff" stroke-width="36" paint-order="stroke">
+</g></svg>

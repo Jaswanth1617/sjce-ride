@@ -244,7 +244,7 @@ function parkingMap() {
   modal(
     "Find my bus",
     `<div class="panel mint"><div class="row"><h2>${p ? "Bus " + esc(p.bus) : "Route " + esc(U.route)}</h2>
-    <b>${D.service.closed ? "Closed" : esc(D.slots.home)}</b></div><p>${esc(p?.bay || "Parking bay not assigned yet")}</p></div>
+    <b>${D.service.closed ? "Closed" : esc(D.slots.home || "—")}</b></div><p>${esc(p?.bay || "Parking bay not assigned yet")}</p></div>
     ${p?.lat != null ? '<div id="bay-map" aria-label="Assigned campus bay"></div>' : ""}
     <p class="small">This is the assigned departure bay. Check the live map for the bus location.</p>`,
   );
@@ -341,7 +341,7 @@ function homeTools(held) {
   let html = incidentPanel();
   if (D.late) html += lateCard(D.late);
   if (D.service.label)
-    html += `<div class="ride-note">${ic("calendar_month")}${esc(D.service.label)} · ${D.service.closed ? "No service today" : dir === "college" && D.service.reporting ? "Reporting by " + esc(D.service.reporting) : riderTamil("Return ","வீட்டிற்கு ") + esc(D.slots[dir])}</div>`;
+    html += `<div class="ride-note">${ic("calendar_month")}${esc(D.service.label)} · ${D.service.closed ? "No service today" : dir === "college" && D.service.reporting ? "Reporting by " + esc(D.service.reporting) : riderTamil("Return ","வீட்டிற்கு ") + esc(D.slots[dir] || "—")}</div>`;
   if (dir === "home" && !D.service.closed)
     html += `<div class="ride-note">${ic("directions_bus")}${riderTamil("Board at ", "ஏறும் இடம் ")}${esc(localStop(D.boarding))}${D.parking?.bay ? " · " + esc(D.parking.bay) : ""}</div>`;
   const walk = D.prefs.walk,

@@ -53,7 +53,7 @@ Each portal folder has a screen-by-screen guide. Students and teachers share the
 SJCE Ride starts with an empty fleet, roster and trip history. All four roles share the same transport records. The transport office controls who can join.
 
 1. The project owner opens [first-time setup](https://sjce-ride.vercel.app/admin#setup) and uses the private setup key from the production environment. Follow the [administrator guide](admin_portal/README.md).
-2. In **Manage transport**, add the first route, the assigned buses and the verified accounts. Give each person their private activation link through an approved college channel.
+2. In **Manage transport**, review the published routes, then add the assigned buses and verified accounts. Give each person their private activation link through an approved college channel.
 3. Students, teachers and drivers set their own passwords and then use [sign-in](https://sjce-ride.vercel.app/). Each rider sees only the assigned trip. The office can monitor pickups, overcrowding reports and incidents from the [dashboard](https://sjce-ride.vercel.app/admin).
 
 ## Run locally
@@ -76,3 +76,13 @@ Run the automated tests with `python -m unittest -v`. The tests use isolated dat
 - [Rider and driver screens, account activation, pickups and GPS](student_teacher_driver/README.md)
 - [Admin screens, permissions and incident handling](admin_portal/README.md)
 - [Database setup, private accounts and deployment](shared/README.md)
+
+## College routes and tracking
+
+Open **Bus routes & timings** on the sign-in screen or below the rider's map. The [2025–26 catalogue](shared/assets/sjce-routes.json) comes from the Department of Transport's four-page *Bus Route & Timings Schedules 2025-26*. Times are morning IST. The public map shows approximate routes and no vehicles. Signed-in riders see their assigned trip, drivers share GPS during a trip, and authorised fleet staff see active buses. The rider screen refreshes every three seconds and removes a vehicle when its fix is older than 45 seconds. Tap the location control to follow a bus and drag to stop following.
+
+- The 57 routes with boarding points are available to the transport office, drivers and trip-change requests. E52, E78, E79, E80 and E95 have only a starting point. They appear in search until the office supplies a timetable.
+- Confirm E11 at Jai Nagar and E42 at Karumpakkam. Their times run backwards in the PDF. The directory flags the printed values and the rider dashboard omits those times. E46 has no published campus time. E47 lists campus twice and displays it once.
+- The timetable is a read-only overlay. Office routes and saved stop coordinates take priority. No bus, driver, rider or return time is inferred. Dated service overrides take priority over the published times.
+- The PDF provides no coordinates or actual driven paths. Pins are approximate locality or landmark matches. Drivers should confirm arrivals while parked. Approximate pins do not trigger automatic arrival. Road lines are estimated morning driving paths, reversed for return previews. Dashes indicate stop order when a road path is unavailable. Verify stop pins and times with transport before operational use.
+- Map sources include [UngalSoththu / ChennaiGTFS](https://github.com/ungalsoththu/ChennaiGTFS) for local stop references, [OSRM](https://project-osrm.org/) for driving estimates and [OpenFreeMap](https://openfreemap.org/) / OpenMapTiles for regional tiles. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Derived geographic data is available here under [ODbL](https://opendatacommons.org/licenses/odbl/). Build paths using [build_schedule_paths.py](shared/build_schedule_paths.py). Regional fallback tiles use the existing campus renderer at zoom 9, x 369–370, y 236–238.

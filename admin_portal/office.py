@@ -105,7 +105,7 @@ def save_network(c, net):
     c.execute(
         "INSERT INTO transport_network(id,config) VALUES(1,?) "
         "ON CONFLICT(id) DO UPDATE SET config=excluded.config",
-        (json.dumps(net),),
+        (json.dumps(ride.schedule.office_config(net)),),
     )
 
 
@@ -115,7 +115,7 @@ def add_route(net, p):
         re.fullmatch("[A-Z0-9-]{1,12}", number) and number not in net["routes"],
         "Enter a unique route number.",
     )
-    if not net["routes"]:
+    if not net["slots"]:
         slots = {k: p[k] for k in ("college", "home")}
         require(
             all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v) for v in slots.values()),

@@ -696,7 +696,8 @@ function report() {
 
 let map,
   routeLayer,
-  roadStops,
+  gpsExpiry,
+  followBus = false,
   marker,
   routeKey = "",
   boardingAnnouncement = null,
@@ -705,10 +706,10 @@ let map,
   ready = false;
 const statusGPS = () =>
   T?.fresh
-    ? "GPS · " + (D.now - T.gps) + "s ago"
+    ? "Live GPS · " + Math.max(0, Math.round(D.now - T.fixAt)) + "s ago"
     : T?.gps
-      ? "Last GPS · " + fmt(T.gps)
-      : riderTamil("Scheduled route", "திட்டமிட்ட பயணம்");
+      ? "Last GPS · " + fmt(T.fixAt || T.gps)
+      : T && !["ended", "complete"].includes(T.phase) ? riderTamil("Waiting for GPS", "GPS காத்திருப்பு") : riderTamil("Scheduled route", "திட்டமிட்ட பயணம்");
 function draw(host, stops, padding = [35, 54]) {
   if (!map) {
     const div = document.createElement("div");
@@ -730,6 +731,7 @@ function draw(host, stops, padding = [35, 54]) {
           .addTo(map)
           .bindTooltip("You"),
       );
+    map.on("dragstart", () => followBus = false);
     routeLayer = L.layerGroup().addTo(map);
   }
   if (page === "home" && !$("#tiles")) {
@@ -748,7 +750,7 @@ function draw(host, stops, padding = [35, 54]) {
     });
   }
   const pts = stops.map((s) => D.points[s]);
-  const key = JSON.stringify([stops, pts, U.stop]);
+  const key = JSON.stringify([stops, pts, U.stop, !!T?.fresh, D.timetable]);
   if (routeKey !== key) {
     routeKey = key;
     routeLayer.clearLayers();
@@ -759,8 +761,7 @@ function draw(host, stops, padding = [35, 54]) {
       6,
       { borderColor: U.role === "driver" ? "#0d47a1" : "#174ea6" },
     );
-    roadStops = road.stops;
-    bounds = L.latLngBounds([...road.line, ...roadStops]);
+    bounds = L.latLngBounds([...road.line, ...road.stops]);
     map.fitBounds(bounds, {
       padding,
       maxZoom: 15,
@@ -770,6 +771,7 @@ function draw(host, stops, padding = [35, 54]) {
         : {}),
     });
     road.stops.forEach((p, i) => {
+      const scheduled = D.timetable?.[stops[i]];
       const mine = stops[i] === U.stop,
         origin = i === 0,
         dest = i === pts.length - 1,
@@ -788,32 +790,41 @@ function draw(host, stops, padding = [35, 54]) {
         weight: dest ? 2.5 : 3,
       })
         .addTo(routeLayer)
-        .bindTooltip(esc(stops[i]), {
-          permanent: selected,
+        .bindTooltip(esc(stops[i]) + (scheduled ? " · " + esc(scheduled) : ""), {
+          permanent: !T?.fresh && selected,
           direction: origin ? "bottom" : "top",
           offset: [0, origin ? 8 : -8],
           className: mine ? "mine" : "",
         });
     });
   }
-  if (T && !["ended", "complete"].includes(T.phase)) {
-    const pos = T.gps
-      ? [T.lat, T.lon]
-      : roadStops[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
-    if (T.fresh && (!marker || !map.getBounds().contains(pos)))
+  clearTimeout(gpsExpiry);
+  if (T?.fresh && T.gps && !["ended", "complete"].includes(T.phase)) {
+    const pos = [T.lat, T.lon];
+    // Drop the marker even when polling stalls or the connection goes offline.
+    gpsExpiry = setTimeout(() => {
+      T.fresh = false;
+      marker?.remove();
+      marker = null;
+      render();
+    }, Math.max(0, (45 + T.fixAt - D.now) * 1000 - (Date.now() - stamp)));
+    if (followBus) map.panTo(pos, {animate:false});
+    else if (!marker || !map.getBounds().contains(pos))
       map.fitBounds(
         L.latLngBounds([bounds.getSouthWest(), bounds.getNorthEast(), pos]),
         { padding, animate: false },
       );
     if (!marker)
       marker = L.marker(pos, {
+        pane: "vehicles",
+        title: "Bus " + T.bus + " · Live GPS",
         icon: L.divIcon({
           className: "busicon",
           html: ic("directions_bus"),
           iconSize: [34, 34],
         }),
       }).addTo(map);
-    marker.setLatLng(pos).setOpacity(T.fresh ? 1 : 0.8);
+    marker.setLatLng(pos);
   } else if (marker) {
     marker.remove();
     marker = null;
@@ -821,7 +832,8 @@ function draw(host, stops, padding = [35, 54]) {
 }
 function center() {
   map.invalidateSize();
-  if (T?.fresh && T.phase !== "ended") map.setView([T.lat, T.lon], 15);
+  followBus = !!T?.fresh && T.phase !== "ended";
+  if (followBus) map.setView([T.lat, T.lon], 15);
   else map.fitBounds(bounds, { padding: [36, 55] });
 }
 function nav() {
@@ -947,9 +959,9 @@ function rider() {
         ? T.fresh
           ? "Estimated arrival"
           : "Route estimate"
-        : riderTamil("Scheduled start", "புறப்படும் நேரம்"),
+        : D.timetable?.[U.stop] ? riderTamil("Pickup · IST", "ஏறும் நேரம்") : riderTamil("Scheduled start", "புறப்படும் நேரம்"),
     );
-    put(right[1], D.service.closed ? "—" : T ? result : D.slots[dir]);
+    put(right[1], D.service.closed ? "—" : T ? result : D.timetable?.[U.stop] || D.slots[dir] || "—");
     put(right[2], D.service.closed ? "No service" : away);
     put(low.children[0].lastElementChild, tamil ? localStop(path[target]) : path[target]);
     put(
@@ -1009,11 +1021,13 @@ function rider() {
             ? "Confirm boarding on campus for your journey home."
             : riderTamil("Confirm attendance at your assigned stop.", "உங்கள் நிறுத்தத்தில் வருகையை உறுதிசெய்யவும்."),
     );
-    timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} ${riderTamil("journey", "பயணம்")}</h2><div>${path
+    timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} ${riderTamil("journey", "பயணம்")}</h2>
+      <a class="pill" href="/views/timetable.html?route=${encodeURIComponent(U.route)}">${riderTamil("Bus routes & timings", "வழித்தடங்கள் மற்றும் நேரங்கள்")}</a>
+      ${D.timetable ? '<p class="small">2025–26 · Morning schedule, IST · Approximate map</p>' : ""}<div>${path
       .map((s, i) => {
         const current = T && i === T.idx && T.phase !== "ended",
           past = T && (i < T.idx || T.phase === "ended");
-        return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(tamil ? localStop(s) : s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? riderTamil("Your stop", "உங்கள் நிறுத்தம்") : i === path.length - 1 ? riderTamil("Destination", "இலக்கு") : riderTamil("Scheduled", "திட்டமிட்டது")}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
+        return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(tamil ? localStop(s) : s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? riderTamil("Your stop", "உங்கள் நிறுத்தம்") : i === path.length - 1 ? riderTamil("Destination", "இலக்கு") : riderTamil("Scheduled", "திட்டமிட்டது")}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : !T ? esc(D.timetable?.[s] || "") : ""}</span></div></div>`;
       })
       .join("")}</div>`;
     homeTools(held);
@@ -1295,7 +1309,7 @@ function drivers() {
     return location.replace(url(T.phase === "complete" ? "end" : "live"));
   if (!T && ["end", "live"].includes(page))
     return location.replace(url("driver"));
-  const keys = Object.keys(D.routes).sort();
+  const keys = Object.keys(D.routes).sort((a,b) => a.localeCompare(b, "en", { numeric:true }));
   if (!D.buses[busNo])
     busNo = D.plans?.find(p => p.route && !D.taken.includes(p.route))?.bus || Object.keys(D.buses)[0];
   const plan = D.plans?.find(p => p.bus === busNo);
@@ -1303,6 +1317,8 @@ function drivers() {
   if (!store.routes || store.routes === "[]" || !selected.every(x => keys.includes(x))) {
     selected = plan?.route && keys.includes(plan.route) ? [plan.route] : [];
   }
+  const starts = dir === "college" ? D.starts || {} : {};
+  const departure = selected.map(k => starts[k]).filter(Boolean).sort()[0] || D.slots[dir] || "—";
   const stops = selectPath(),
     busy = D.service.closed || !selected.length || selected.some(x => D.taken.includes(x));
   const requested = D.requests.filter(r => selected.includes(r.route));
@@ -1360,7 +1376,7 @@ function drivers() {
     );
     put(
       preview.firstElementChild.lastElementChild,
-      D.service.closed ? "No service" : D.slots[dir],
+      D.service.closed ? "No service" : departure,
     );
     const previewMap = preview.children[1];
     if (!ready) {
@@ -1442,7 +1458,8 @@ function drivers() {
       bind(plus, () => map.zoomIn());
       bind(minus, () => map.zoomOut());
       all("article", area).forEach((a) => a.remove());
-      $("#combine-btn").outerHTML = '<div id="route-list"></div>';
+      $("#combine-btn").outerHTML = '<input id="find-route" type="search" class="field" aria-label="Search routes" placeholder="Route number or stop"><div id="route-list"></div>';
+      $("#find-route").oninput = render;
     }
     if (stops.length) draw(host, stops);
     else {
@@ -1459,7 +1476,7 @@ function drivers() {
       $("#map-summary-pill"),
       selected.length ? selected.join(" + ") + " • " + stops.length + tr(" stops"," நிறுத்தங்கள்") : tr("Choose route","வழியைத் தேர்வு செய்க"),
     );
-    put($("#combined-eta-badge"), D.slots[dir]);
+    put($("#combined-eta-badge"), departure);
     const list = $("#route-list");
     list.innerHTML =
       keys
@@ -1469,7 +1486,7 @@ function drivers() {
           const total = D.requests
             .filter((r) => r.route === k)
             .reduce((a, b) => a + b.total, 0);
-          return `<article class="row panel ${on && !used ? "mint" : ""}"><div><b>${tr("Route","வழித்தடம்")} ${esc(k)}</b><p class="small">${esc(localStop(D.routes[k][0]))} · ${total} ${tr("requests","கோரிக்கைகள்")}</p></div>${button(used ? "Covered" : on ? "Selected" : "Select", "pill " + (on && !used ? "dark" : ""))}</article>`;
+          return `<article class="row panel ${on && !used ? "mint" : ""}"><div><b>${tr("Route","வழித்தடம்")} ${esc(k)}${starts[k] ? " · " + esc(starts[k]) : ""}</b><p class="small">${esc(localStop(D.routes[k][0]))} · ${total} ${tr("requests","கோரிக்கைகள்")}</p></div>${button(used ? "Covered" : on ? "Selected" : "Select", "pill " + (on && !used ? "dark" : ""))}</article>`;
         })
         .join("") +
       '<p class="small">Choose up to two routes. Tap a selected route to remove it.</p><p class="small" style="margin-top:8px">' +
@@ -1477,6 +1494,8 @@ function drivers() {
       "</p>";
     all("button", list).forEach((b, i) => {
       const k = keys[i];
+      const search = $("#find-route").value.toLowerCase().trim();
+      b.closest("article").hidden = ![k, ...D.routes[k]].join(" ").toLowerCase().includes(search);
       b.disabled = D.taken.includes(k);
       bind(b, () => {
         if (busy) selected = [k];

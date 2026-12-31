@@ -173,6 +173,42 @@ class TripTests(unittest.TestCase):
         with self.assertRaises(ride.Problem):
             self.step("gps", lat=105, lon=80, accuracy=4, timestamp=ride.now())
 
+    def test_published_timetable_and_live_gps(self):
+        with ride.database() as c:
+            c.execute("UPDATE users SET route='E72',stop='SRP Tools' WHERE id='22CS1048'")
+        before = self.post("s")
+        self.assertEqual(before["slots"]["college"], "06:30")
+        self.assertEqual(before["timetable"]["SRP Tools"], "06:35")
+        self.assertNotIn("timetable", self.post("s", direction="home"))
+        trip = self.post("d", "start", routes=["E72"], bus="12")["trip"]
+        self.assertFalse(trip["fresh"])
+        self.assertEqual(trip["slot"], "06:30")
+        self.step("gps", lat=13.00658, lon=80.24593, accuracy=8, timestamp=ride.now())
+        location = self.post("s")["trip"]
+        self.assertTrue(location["fresh"])
+        self.assertEqual(location["phase"], "moving")
+        self.assertIsNone(self.post("s2")["trip"])
+        self.time.return_value += 46
+        self.assertFalse(self.post("s")["trip"]["fresh"])
+
+    def test_published_route_coverage(self):
+        with ride.database() as c:
+            net = ride.network(c)
+        self.assertEqual(len(ride.schedule.CATALOG["routes"]), 62)
+        self.assertEqual(len(net["published"]), 57)
+        self.assertNotIn("Jai Nagar", ride.schedule.times(net, "E11"))
+        self.assertNotIn("Karumpakkam", ride.schedule.times(net, "E42"))
+        self.assertNotIn("SJCE Campus", ride.schedule.times(net, "E46"))
+        for code in ("E52", "E78", "E79", "E80", "E95"):
+            self.assertNotIn(code, net["routes"])
+        for code in net["published"]:
+            stops = net["routes"][code]
+            self.assertEqual(stops[-1], "SJCE Campus")
+            self.assertEqual(len(set(stops)), len(stops))
+            self.assertTrue(all(s in net["stops"] for s in stops))
+        self.assertEqual(net["stops"]["Perumbakkam"], [12.9055, 80.2092])
+        self.assertEqual(set(ride.schedule.office_config(net)["routes"]), {"04", "07", "16"})
+
     def test_full_bus_and_alerts(self):
         self.start()
         self.step("capacity", value="Full")

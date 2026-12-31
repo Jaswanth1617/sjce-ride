@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from contextvars import ContextVar
 from shared import db, security, push
+from . import schedule
 
 REQUEST_DB = ContextVar("request_db", default=None)
 
@@ -103,7 +104,8 @@ def init():
 
 def network(c):
     row = one(c, "SELECT config FROM transport_network WHERE id=1")
-    return json.loads(row["config"]) if row else json.loads(json.dumps(NETWORK))
+    net = json.loads(row["config"]) if row else json.loads(json.dumps(NETWORK))
+    return schedule.overlay(net)
 
 
 def note(c, uid, body, kind="trip", key=None):
@@ -159,6 +161,11 @@ def distance(a, b):
     )
 
 
+def fresh_gps(t, stamp):
+    return bool(t["phase"] not in ("complete", "ended") and t["gps"]
+                and stamp - min(t["gps"], t.get("gps_ts") or t["gps"]) <= 45)
+
+
 def estimates(c, t):
     POINTS = network(c)["stops"]
     path = t["path"]
@@ -166,7 +173,7 @@ def estimates(c, t):
     if t["phase"] == "ended":
         return result
     i = t["idx"]
-    fresh = t["gps"] and now() - t["gps"] <= 45
+    fresh = fresh_gps(t, now())
     pos = (t["lat"], t["lon"]) if fresh else POINTS[path[max(0, i - 1)]]
     seconds = 0
     for j in range(i, len(path)):
@@ -215,8 +222,7 @@ def alerts(c, t):
             walk
             and t["direction"] == "college"
             and eta <= walk + 2
-            and t.get("gps")
-            and now() - t["gps"] <= 45
+            and fresh_gps(t, now())
         ):
             note(
                 c,
@@ -315,6 +321,14 @@ def start(c, u, p):
     day = DAY(now())
     for route in sorted(routes):
         db.lock_update(c, "route-start:" + route)
+        require(not one(c, "SELECT trip FROM claims WHERE day=? AND direction=? AND route=?",
+                        day, direction, route), "Route already covered.", 409)
+    # An unscheduled manual run uses its actual departure, never an invented return time.
+    slot = SLOTS.get(direction)
+    if direction == "college" and not plan.get("dayOverride"):
+        starts = schedule.departures(n)
+        slot = min((starts[r] for r in routes if r in starts), default=slot)
+    slot = slot or dt.datetime.fromtimestamp(now(), IST).strftime("%H:%M")
     path = itinerary(routes, direction, ROUTES)
     try:
         num = db.insert_id(
@@ -325,7 +339,7 @@ def start(c, u, p):
                 u["id"],
                 day,
                 direction,
-                SLOTS[direction],
+                slot,
                 bus,
                 json.dumps(path),
                 now(),
@@ -335,7 +349,7 @@ def start(c, u, p):
         for r in routes:
             c.execute(
                 "INSERT INTO claims VALUES(?,?,?,?,?)",
-                (day, direction, SLOTS[direction], r, num),
+                (day, direction, slot, r, num),
             )
             c.execute(
                 "UPDATE holds SET trip=? WHERE day=? AND route=? AND direction=?",
@@ -505,7 +519,9 @@ def driver_action(c, t, action, p):
             (lat, lon, acc, now(), fix_ts, t["id"]),
         )
         dist = distance([lat, lon], net["stops"][t["path"][t["idx"]]])
-        if acc <= 50 and phase == "moving" and dist <= 85:
+        # Approximate pins must never trigger a pickup countdown automatically.
+        if (acc <= 50 and phase == "moving" and dist <= 85
+                and t["path"][t["idx"]] not in net["approximate"]):
             event(c, t, "GPS arrival")
             arrive(c, t)
         elif (
@@ -683,7 +699,8 @@ def snapshot(c, u, direction):
                 t["id"],
             )["n"]
         t["eta"] = estimates(c, t)
-        t["fresh"] = bool(t["gps"] and now() - t["gps"] <= 45)
+        t["fresh"] = fresh_gps(t, data["now"])
+        t["fixAt"] = min(t["gps"], t.get("gps_ts") or t["gps"]) if t["gps"] else None
     if u["role"] == "driver":
         data.update(
             routes=ROUTES,
@@ -908,7 +925,7 @@ def operate(c, token, action, p):
             kind in allowed and details is not None,
             "Choose a category and add details.",
         )
-        fresh = t and t["gps"] and now() - t["gps"] <= 45 and t["phase"] != "ended"
+        fresh = t and fresh_gps(t, now())
         rid = db.insert_id(
             c,
             "INSERT INTO reports(uid,trip,created,kind,details,lat,lon) VALUES(?,?,?,?,?,?,?)",

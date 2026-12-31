@@ -1,0 +1,2087 @@
+{
+  "year": "2025–26",
+  "routes": {
+    "E11": {
+      "origin": "Avadi",
+      "stops": {
+        "Anna Statue": "05:20",
+        "Thirumullaivoyal": "05:25",
+        "Ambattur OT": "05:30",
+        "Dunlop Ambedkar Statue": "05:35",
+        "Maduravoyal EariKarai": "05:45",
+        "Maduravoyal Ration Shop": "05:50",
+        "Balamurali Theatre": "06:00",
+        "Rail Nagar": "06:05",
+        "Koyampedu Majestic Tower": "06:12",
+        "M.M.D.A": "06:13",
+        "Thirunagar": "06:15",
+        "Vadapalani": "06:20",
+        "Jai Nagar": "06:00",
+        "SJCE Campus": "07:15"
+      },
+      "note": "Jai Nagar is printed as 6:00 AM after Vadapalani at 6:20 AM. Confirm with transport.",
+      "check": "Jai Nagar"
+    },
+    "E12": {
+      "origin": "Mogapair",
+      "stops": {
+        "J.J Nagar Bus Stand": "05:50",
+        "Golden Flats": "05:55",
+        "Petrol Bunk (Mogapair)": "05:57",
+        "Thirumangalam": "06:05",
+        "Blue Star": "06:07",
+        "Rountana": "06:10",
+        "Anna Arch": "06:10",
+        "Metha Nagar (Choolaimedu)": "06:15",
+        "Loyala College": "06:20",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E13": {
+      "origin": "Anna Nagar West (Kallikuppam)",
+      "stops": {
+        "Kallikuppam": "05:30",
+        "Wireless": "05:32",
+        "Pothur": "05:35",
+        "Banu Nagar": "05:37",
+        "Oragadam (Ambattur)": "05:40",
+        "Korattur": "05:45",
+        "Lucas": "05:47",
+        "Anna Nagar West Depo": "05:50",
+        "K-4 P. S": "05:55",
+        "Lotus Colony": "06:00",
+        "Chinthamani Signal": "06:03",
+        "Kilpauk Garden": "06:05",
+        "Tailors Road": "06:07",
+        "Ega Theater": "06:08",
+        "Chepet": "06:12",
+        "Taj Hotel": "06:15",
+        "Teynampet Signal": "06:20",
+        "Apollo Cancer Hospital": "06:21",
+        "Kottur Puram": "06:23",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E14": {
+      "origin": "West Mambalam",
+      "stops": {
+        "G.R.T.School 7th Avenve": "06:05",
+        "Kamatchi Street Signal": "06:10",
+        "Blue Tank": "06:15",
+        "Srinivasa Theatre": "06:17",
+        "Aranganathan Sub Way": "06:20",
+        "kannama pettai": "06:22",
+        "CIT Nagar": "06:25",
+        "Saidapet Metro": "06:28",
+        "Saidapet Arch": "06:30",
+        "Chinnamalai": "06:32",
+        "Saidapet Court": "06:35",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E21": {
+      "origin": "Red Hills",
+      "stops": {
+        "Red Hills": "05:20",
+        "Kavankarai": "05:25",
+        "Puzhal": "05:27",
+        "Rettari": "05:30",
+        "Kolathur": "05:32",
+        "Welding Shop": "05:35",
+        "Don Bosco School": "05:40",
+        "Periyar Nagar (Perambur)": "05:45",
+        "Agaram": "05:50",
+        "Perambur": "05:55",
+        "Jamalia": "06:00",
+        "Otteri": "06:03",
+        "Purasaiwalkam Tank": "06:05",
+        "Thasaprakash": "06:07",
+        "Egmore (Near Ashoka Hotel)": "06:10",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E22": {
+      "origin": "Madhavaram",
+      "stops": {
+        "Madhavaram Bus Stand": "05:25",
+        "Thapalpetti": "05:25",
+        "Moolakadai": "05:30",
+        "MR Nagar": "05:35",
+        "KKD Nagar": "05:40",
+        "MKP Nagar": "05:43",
+        "Vyasarpadi signal": "05:45",
+        "Dowtan": "05:50",
+        "Egmore (Near Ashoka Hotel)": "06:05",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E24": {
+      "origin": "Villiwalkam",
+      "stops": {
+        "Vinayagapuram": "05:40",
+        "Senthil Nagar": "05:45",
+        "Nadhamuni": "05:47",
+        "Villivakkam": "05:50",
+        "Kalpana Hotel": "05:52",
+        "I.C.F": "05:55",
+        "Railway Quarters": "06:00",
+        "Noor Hotel": "06:05",
+        "Mental Hospital": "06:07",
+        "Kellis": "06:10",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E25": {
+      "origin": "Chindadripet",
+      "stops": {
+        "Royapetta": "05:55",
+        "Ajantha": "06:00",
+        "Valluvar Silai": "06:05",
+        "Mylapore Kolam": "06:10",
+        "Mandaveli Depot": "06:15",
+        "Telephone Exchange": "06:30",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E27": {
+      "origin": "Kaliappa Hospital",
+      "stops": {
+        "American Consulate": "06:05",
+        "Stellamary’s": "06:07",
+        "TTK Road": "06:10",
+        "St. Mary's Signal": "06:12",
+        "mandaveli Police Station": "06:15",
+        "Mandaveli market": "06:18",
+        "St.John School": "06:20",
+        "Sathya Studio Petrol Bunk": "06:23",
+        "Ambika Appalam Signal": "06:25",
+        "Indra Nagar": "06:27",
+        "Water Tank": "06:35",
+        "Indra Nagar Qutters": "06:40",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E31": {
+      "origin": "Minjur",
+      "stops": {
+        "Minjur Petrol Bunk": "05:10",
+        "BDO Office": "05:15",
+        "Nandhiyam Pakkam": "05:20",
+        "Patta Mandhi": "05:22",
+        "Valluvar Camp": "05:25",
+        "Thala Kuppam Bright": "05:35",
+        "Ennore Bus Stand": "05:40",
+        "Lift Gate": "05:45",
+        "Vimco Nagar": "05:47",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E32": {
+      "origin": "Thiruvottiyur",
+      "stops": {
+        "Ajax": "05:50",
+        "Vellanchetty School": "05:52",
+        "Thiruvottiyur Market": "05:53",
+        "Thearadi": "05:55",
+        "Raja Kadai": "05:57",
+        "Toll Gate": "06:00",
+        "Lakshmi Koil": "06:02",
+        "Kasimedu": "06:05",
+        "Kalmandapam": "06:07",
+        "Royapuram market": "06:10",
+        "Standly": "06:12",
+        "Arts College": "06:14",
+        "Broadway": "06:15",
+        "Minerva": "06:16",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E33": {
+      "origin": "Tondayarpet",
+      "stops": {
+        "Tondiarpet": "05:50",
+        "Agasthya": "05:52",
+        "Manigundu": "05:54",
+        "Thiyagaraja College": "05:55",
+        "pandiyan Theatre": "05:57",
+        "Triplicane": "06:15",
+        "Ratna café": "06:16",
+        "Alamaram (Triplicane)": "06:18",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E34": {
+      "origin": "Light House",
+      "stops": {
+        "Light House": "06:20",
+        "Russian Embassy": "06:22",
+        "Santhome": "06:25",
+        "Pattinapakkam": "06:26",
+        "MRC Nagar": "06:27",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E40": {
+      "origin": "Kancheepuram",
+      "stops": {
+        "Kancheepuram": "05:00",
+        "Periyar Nagar (Kancheepuram)": "05:10",
+        "Eganampettai": "05:15",
+        "Rajampettai": "05:20",
+        "Valaja": "05:25",
+        "Varanavasi": "05:30",
+        "Oragadam (Kancheepuram)": "05:45",
+        "Padapai": "05:47",
+        "Manivakkam": "05:55",
+        "Mudichur": "06:00",
+        "Tambaram Vidya Theater": "06:05",
+        "Tambaram Gate": "06:15",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E41": {
+      "origin": "Mannivakkam",
+      "stops": {
+        "Manivakkam": "05:55",
+        "Mudichur": "06:00",
+        "Tambaram Vidya Theater": "06:05",
+        "Tambaram Gate": "06:15",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E42": {
+      "origin": "Chengalpet (Via Thiruporur)",
+      "stops": {
+        "Chengalpet Hospital": "05:50",
+        "Chengalpet B.S": "05:52",
+        "Chengalpet Old B.S": "05:55",
+        "Vallam": "06:00",
+        "Thiruporur Kott Road": "06:10",
+        "Mullipakkam": "06:20",
+        "Karumpakkam": "05:25",
+        "Kottamedu": "06:30",
+        "Madaiyattur": "06:35",
+        "SJCE Campus": "07:15"
+      },
+      "note": "Karumpakkam is printed as 5:25 AM after Mullipakkam at 6:20 AM. Confirm with transport.",
+      "check": "Karumpakkam"
+    },
+    "E43": {
+      "origin": "Chengalpet (Via Vandaloor)",
+      "stops": {
+        "Chengalpet Hospital": "05:45",
+        "Chengalpet B.S": "05:47",
+        "Chengalpet Old B.S": "05:50",
+        "Singaperumal Koil": "06:00",
+        "Maraimalai Nagar": "06:10",
+        "Pothri": "06:15",
+        "Kuduvanchery": "06:20",
+        "Urapakkam": "06:25",
+        "Vandaloor": "06:30",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E44": {
+      "origin": "Kuduvancheri",
+      "stops": {
+        "Kuduvanchery": "06:00",
+        "Urapakkam": "06:05",
+        "Vandaloor": "06:20",
+        "Perukalaththur": "06:25",
+        "Irumpuliyur": "06:30",
+        "Tambaram Gate": "06:32",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E45": {
+      "origin": "Vandaloor",
+      "stops": {
+        "Kolapakkam": "06:30",
+        "Kandikai": "06:32",
+        "Melakottaiyur": "06:35",
+        "Kizhakottaiyur": "06:37",
+        "Mambakkam": "06:40",
+        "Puthubakkam": "06:42",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E46": {
+      "origin": "Anakaputhur",
+      "stops": {
+        "Kundrathur": "05:55",
+        "Metha Nagar (Kundrathur)": "06:00",
+        "Anakaputhur": "06:05",
+        "Pammal": "06:10",
+        "Pallavaram": "06:20",
+        "Vels College": "06:25",
+        "SJCE Campus": null
+      },
+      "note": "No campus arrival time is listed."
+    },
+    "E47": {
+      "origin": "Asthinapuram",
+      "stops": {
+        "Asthinapuram Bus Stand": "06:05",
+        "Bridge": "06:10",
+        "Varatharaja Theatre": "06:15",
+        "Minister House": "06:20",
+        "Adhinagar": "06:20",
+        "Selaiyur": "06:25",
+        "Camp Road": "06:30",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E48": {
+      "origin": "Chrompet",
+      "stops": {
+        "Chrompet Saravana Stores": "06:10",
+        "MIT Gate": "06:12",
+        "MEPS Signal": "06:15",
+        "Mahalakshmi Nagar": "06:20",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E49": {
+      "origin": "Tambaram Gate",
+      "stops": {
+        "Tambaram Gate": "06:15",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E50": {
+      "origin": "Camp Road",
+      "stops": {
+        "Camp Road": "06:30",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E51": {
+      "origin": "Balaji Nagar",
+      "stops": {
+        "Balaji Nagar": "06:10",
+        "Eswanth Nagar": "06:15",
+        "Kozhi Pannai": "06:18",
+        "Sudarsan Nagar": "06:20",
+        "V.G.P Ambika Garden": "06:25",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E52": {
+      "origin": "Madampakkam",
+      "stops": {},
+      "note": "Only the starting point is listed. Contact transport for stops and times."
+    },
+    "E53": {
+      "origin": "Chempakkam",
+      "stops": {
+        "Chempakkam": "06:35",
+        "Gowriwakkam": "06:37",
+        "Santhoshapuram": "06:40",
+        "SJCE Campus": "07:10"
+      }
+    },
+    "E54": {
+      "origin": "Medavakkam",
+      "stops": {
+        "Medavakkam": "06:35",
+        "SJCE Campus": "07:05"
+      }
+    },
+    "E55": {
+      "origin": "Perumbakkam",
+      "stops": {
+        "Perumbakkam": "06:37",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E61": {
+      "origin": "Poonamallee",
+      "stops": {
+        "Kumana Chavadi": "05:45",
+        "Kottupakkam": "05:47",
+        "Iyyappanthangal Depo": "05:50",
+        "Porur": "05:55",
+        "Mugalivakkam": "05:57",
+        "Ramapuram": "06:00",
+        "Nondam bakkam": "06:02",
+        "Butt Road": "06:05",
+        "Guindy Balaji Hospital": "06:10",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E62": {
+      "origin": "Porur",
+      "stops": {
+        "Bai Kadai": "05:40",
+        "Mowlivakkam": "05:42",
+        "Porur": "05:45",
+        "Valasaravakkam": "05:48",
+        "Kesvarthini": "05:50",
+        "Virugambakkam": "05:55",
+        "Avachi School": "06:00",
+        "Kasi": "06:10",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E63": {
+      "origin": "K.K. Nagar",
+      "stops": {
+        "Pondicherry Guest House": "06:05",
+        "Nasapakkam": "06:12",
+        "M.G.R Nagar Market": "06:15",
+        "K.K. Nagar Depo": "06:17",
+        "Udayam": "06:20",
+        "Ammpal Nagar": "06:20",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E64": {
+      "origin": "Halda",
+      "stops": {
+        "Halda Signal": "06:25",
+        "Check Post": "06:30",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E65": {
+      "origin": "Gurunanak College",
+      "stops": {
+        "Gurunanak": "06:25",
+        "Thandeswaram": "06:30",
+        "Vijaya Nagar B.S": "06:35",
+        "Tansi Nagar": "06:37",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E66": {
+      "origin": "Baby Nagar",
+      "stops": {
+        "Baby Nagar": "06:40",
+        "Tharamani": "06:42",
+        "Kandanchavadi Bypass": "06:45",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E67": {
+      "origin": "Velacherry By Pass",
+      "stops": {
+        "Erikarai": "06:32",
+        "Petrol Bunk (Velachery)": "06:35",
+        "Velacherry Railway Station": "06:40",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E71": {
+      "origin": "Kodampakkam",
+      "stops": {
+        "Power House": "06:00",
+        "Meenatchi College": "06:05",
+        "B.B.C": "06:10",
+        "Murugan Idly Kadai": "06:12",
+        "CIT Nagar": "06:15",
+        "IIT Nagar": "06:18",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E72": {
+      "origin": "Madyakailash",
+      "stops": {
+        "Madhya Kailash": "06:30",
+        "SRP Tools": "06:35",
+        "Kandanchavadi": "06:40",
+        "Perungudi": "06:42",
+        "Thorapakkam": "06:45",
+        "R.R.E": "06:47",
+        "P.T.C": "06:50",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E73": {
+      "origin": "Okkiyam Pettai",
+      "stops": {
+        "Okkiyam Pettai": "06:50",
+        "Karapakkam": "06:52",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E74": {
+      "origin": "Doller",
+      "stops": {
+        "Dollar": "06:55",
+        "Vellammal School": "06:57",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E75": {
+      "origin": "Aavin",
+      "stops": {
+        "Aavin": "07:00",
+        "Ponniyamman Kovil (OMR)": "07:02",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E76": {
+      "origin": "Poonniyamman Kovil",
+      "stops": {
+        "Ponniyamman Kovil (OMR)": "07:00",
+        "HP Bunk": "07:02",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E77": {
+      "origin": "Kumaran Nagar",
+      "stops": {
+        "Kumaran Nagar": "07:05",
+        "Sathyabama": "07:07",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E78": {
+      "origin": "DLF",
+      "stops": {},
+      "note": "Only the starting point is listed. Contact transport for stops and times."
+    },
+    "E79": {
+      "origin": "Bollineni",
+      "stops": {},
+      "note": "Only the starting point is listed. Contact transport for stops and times."
+    },
+    "E80": {
+      "origin": "Chithalapakkam",
+      "stops": {},
+      "note": "Only the starting point is listed. Contact transport for stops and times."
+    },
+    "E81": {
+      "origin": "N.G.O Colony",
+      "stops": {
+        "Puluthi Wakkam Police Booth": "06:05",
+        "Surender Nagar": "06:07",
+        "Pilaryar Kovil": "06:09",
+        "Vandi Karan Bus Stop": "06:10",
+        "N.G.O Colony": "06:12",
+        "Mount R.S": "06:15",
+        "Blue Bikes": "06:18",
+        "Brinda Nagar": "06:20",
+        "Vanuvampettai": "06:22",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E82": {
+      "origin": "Nanganallur",
+      "stops": {
+        "Palavanthangal Subway": "06:05",
+        "Chidamparam Stores": "06:10",
+        "Park": "06:12",
+        "Pillaiyar Kovil (Nanganallur)": "06:15",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E83": {
+      "origin": "UTI Bank",
+      "stops": {
+        "UTI Bank": "06:15",
+        "Ponniyamman Kovil (Madipakkam)": "06:18",
+        "Balaya Garden": "06:20",
+        "Ram Nagar": "06:22",
+        "Kaiveli Balaji Nagar": "06:25",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E84": {
+      "origin": "Kelkatalai",
+      "stops": {
+        "Kelkatalai": "06:20",
+        "Kovilam Pakkam": "06:22",
+        "Vallaikal": "06:25",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E86": {
+      "origin": "S. Kolathur",
+      "stops": {
+        "S. Kolathur": "06:25",
+        "Balaji Dental College": "06:30",
+        "Narayana Puram": "06:32",
+        "Pallikaranai": "06:35",
+        "Oil Mill": "06:37",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E87": {
+      "origin": "Jaya Chandran Nagar",
+      "stops": {
+        "Jaya Chandran Nagar": "06:40",
+        "Medavakkam": "06:42",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E91": {
+      "origin": "Besant Nagar",
+      "stops": {
+        "Avaai Home": "06:20",
+        "Rajaji Bhavan": "06:22",
+        "Maharaja Store": "06:25",
+        "Spencer": "06:28",
+        "Vannadurai": "06:30",
+        "Thiruvanmiyur Signal": "06:32",
+        "Depot": "06:35",
+        "Marutheswarar Kovil": "06:37",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E92": {
+      "origin": "R.M Hospital",
+      "stops": {
+        "R.M.Hospital": "06:40",
+        "Srinivasa Puram": "06:42",
+        "Kottivakkam": "06:45",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E93": {
+      "origin": "Palavakkam",
+      "stops": {
+        "Palavakkam": "06:47",
+        "Unversity Qutters": "06:50",
+        "Neelangarai": "06:52",
+        "Nilangarai Police Station": "06:55",
+        "Vettuvangani": "06:57",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E94": {
+      "origin": "Enjambakkam",
+      "stops": {
+        "Enjambakkam": "07:00",
+        "Akkarai": "07:05",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E95": {
+      "origin": "T.N.H.B",
+      "stops": {},
+      "note": "Only the starting point is listed. Contact transport for stops and times."
+    },
+    "E101": {
+      "origin": "Koovathur",
+      "stops": {
+        "Koovathur": "05:15",
+        "Kalpakkam": "05:35",
+        "Poonjeri": "06:05",
+        "Mamallapuram": "06:10",
+        "Thiruvidanthai": "06:30",
+        "Kovalam": "06:35",
+        "Kanathur": "06:45",
+        "Panayur": "06:50",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E102": {
+      "origin": "Thirukazhukundram",
+      "stops": {
+        "Pettai": "05:30",
+        "Teachers Colony": "05:35",
+        "Kothimangalam": "05:38",
+        "Kana Kovil Pettai": "05:40",
+        "Thiru. Bus Stand": "05:42",
+        "Thiru. Market": "05:45",
+        "Nerumbur Koot Road": "05:48",
+        "Anupuram": "05:55",
+        "Poonjeri Koot Road": "06:10",
+        "Thandalam": "06:25",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E103": {
+      "origin": "Thirupporur",
+      "stops": {
+        "Thirupporur B.S": "06:25",
+        "Pillaiyar Kovil (Thirupporur)": "06:27",
+        "Kannagapattu": "06:28",
+        "Kalavakkam": "06:30",
+        "Vijaya Shanthi": "06:37",
+        "Senganmal": "06:40",
+        "Publicity": "06:42",
+        "Kelambakkam P.S": "06:43",
+        "Navalur": "06:50",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E104": {
+      "origin": "Kelambakkam",
+      "stops": {
+        "Kelambakkam Signal": "06:45",
+        "Chettinadu": "06:47",
+        "Hindustan": "06:48",
+        "Padur": "06:49",
+        "Padur Roundana": "06:50",
+        "Kazhipattur": "06:52",
+        "Sipcot": "06:54",
+        "SJCE Campus": "07:15"
+      }
+    },
+    "E105": {
+      "origin": "Navalur",
+      "stops": {
+        "Navalur Tollgate": "06:55",
+        "Navalur": "07:00",
+        "Alamaram (Navalur)": "07:05",
+        "SJCE Campus": "07:15"
+      }
+    }
+  },
+  "points": {
+    "Anna Statue": [
+      13.12,
+      80.101
+    ],
+    "Thirumullaivoyal": [
+      13.131,
+      80.132
+    ],
+    "Ambattur OT": [
+      13.1201,
+      80.14952
+    ],
+    "Dunlop Ambedkar Statue": [
+      13.105,
+      80.158
+    ],
+    "Maduravoyal EariKarai": [
+      13.067,
+      80.162
+    ],
+    "Maduravoyal Ration Shop": [
+      13.067,
+      80.168
+    ],
+    "Balamurali Theatre": [
+      13.067,
+      80.175
+    ],
+    "Rail Nagar": [
+      13.068,
+      80.189
+    ],
+    "Koyampedu Majestic Tower": [
+      13.07,
+      80.201
+    ],
+    "M.M.D.A": [
+      13.065,
+      80.211
+    ],
+    "Thirunagar": [
+      13.057,
+      80.211
+    ],
+    "Vadapalani": [
+      13.053,
+      80.212
+    ],
+    "Jai Nagar": [
+      13.069,
+      80.207
+    ],
+    "SJCE Campus": [
+      12.8698,
+      80.2196
+    ],
+    "J.J Nagar Bus Stand": [
+      13.083,
+      80.174
+    ],
+    "Golden Flats": [
+      13.091,
+      80.18
+    ],
+    "Petrol Bunk (Mogapair)": [
+      13.09,
+      80.187
+    ],
+    "Thirumangalam": [
+      13.085,
+      80.199
+    ],
+    "Blue Star": [
+      13.085,
+      80.211
+    ],
+    "Rountana": [
+      13.082,
+      80.219
+    ],
+    "Anna Arch": [
+      13.075,
+      80.218
+    ],
+    "Metha Nagar (Choolaimedu)": [
+      13.068,
+      80.227
+    ],
+    "Loyala College": [
+      13.065,
+      80.235
+    ],
+    "Kallikuppam": [
+      13.132,
+      80.172
+    ],
+    "Wireless": [
+      13.132,
+      80.165
+    ],
+    "Pothur": [
+      13.134,
+      80.161
+    ],
+    "Banu Nagar": [
+      13.128,
+      80.158
+    ],
+    "Oragadam (Ambattur)": [
+      13.127,
+      80.154
+    ],
+    "Korattur": [
+      13.111,
+      80.184
+    ],
+    "Lucas": [
+      13.101,
+      80.19
+    ],
+    "Anna Nagar West Depo": [
+      13.094,
+      80.198
+    ],
+    "K-4 P. S": [
+      13.093,
+      80.218
+    ],
+    "Lotus Colony": [
+      13.09,
+      80.22
+    ],
+    "Chinthamani Signal": [
+      13.087,
+      80.224
+    ],
+    "Kilpauk Garden": [
+      13.084,
+      80.234
+    ],
+    "Tailors Road": [
+      13.078,
+      80.235
+    ],
+    "Ega Theater": [
+      13.077,
+      80.242
+    ],
+    "Chepet": [
+      13.072,
+      80.242
+    ],
+    "Taj Hotel": [
+      13.059,
+      80.248
+    ],
+    "Teynampet Signal": [
+      13.039,
+      80.244
+    ],
+    "Apollo Cancer Hospital": [
+      13.034,
+      80.244
+    ],
+    "Kottur Puram": [
+      13.019,
+      80.241
+    ],
+    "G.R.T.School 7th Avenve": [
+      13.04,
+      80.218
+    ],
+    "Kamatchi Street Signal": [
+      13.038,
+      80.219
+    ],
+    "Blue Tank": [
+      13.036,
+      80.22
+    ],
+    "Srinivasa Theatre": [
+      13.034,
+      80.222
+    ],
+    "Aranganathan Sub Way": [
+      13.029,
+      80.224
+    ],
+    "kannama pettai": [
+      13.03,
+      80.229
+    ],
+    "CIT Nagar": [
+      13.029,
+      80.231
+    ],
+    "Saidapet Metro": [
+      13.024,
+      80.228
+    ],
+    "Saidapet Arch": [
+      13.02,
+      80.227
+    ],
+    "Chinnamalai": [
+      13.015,
+      80.227
+    ],
+    "Saidapet Court": [
+      13.014,
+      80.227
+    ],
+    "Red Hills": [
+      13.192,
+      80.186
+    ],
+    "Kavankarai": [
+      13.179,
+      80.198
+    ],
+    "Puzhal": [
+      13.164,
+      80.203
+    ],
+    "Rettari": [
+      13.141,
+      80.211
+    ],
+    "Kolathur": [
+      13.13,
+      80.214
+    ],
+    "Welding Shop": [
+      13.124,
+      80.222
+    ],
+    "Don Bosco School": [
+      13.119,
+      80.224
+    ],
+    "Periyar Nagar (Perambur)": [
+      13.113,
+      80.23
+    ],
+    "Agaram": [
+      13.113,
+      80.234
+    ],
+    "Perambur": [
+      13.109,
+      80.242
+    ],
+    "Jamalia": [
+      13.105,
+      80.247
+    ],
+    "Otteri": [
+      13.1,
+      80.251
+    ],
+    "Purasaiwalkam Tank": [
+      13.087,
+      80.254
+    ],
+    "Thasaprakash": [
+      13.081,
+      80.254
+    ],
+    "Egmore (Near Ashoka Hotel)": [
+      13.077,
+      80.257
+    ],
+    "Madhavaram Bus Stand": [
+      13.147,
+      80.23
+    ],
+    "Thapalpetti": [
+      13.145,
+      80.236
+    ],
+    "Moolakadai": [
+      13.129,
+      80.242
+    ],
+    "MR Nagar": [
+      13.128,
+      80.25
+    ],
+    "KKD Nagar": [
+      13.127,
+      80.253
+    ],
+    "MKP Nagar": [
+      13.119,
+      80.258
+    ],
+    "Vyasarpadi signal": [
+      13.112,
+      80.262
+    ],
+    "Dowtan": [
+      13.086,
+      80.26
+    ],
+    "Vinayagapuram": [
+      13.14,
+      80.206
+    ],
+    "Senthil Nagar": [
+      13.124,
+      80.202
+    ],
+    "Nadhamuni": [
+      13.106,
+      80.205
+    ],
+    "Villivakkam": [
+      13.105,
+      80.208
+    ],
+    "Kalpana Hotel": [
+      13.103,
+      80.208
+    ],
+    "I.C.F": [
+      13.101,
+      80.221
+    ],
+    "Railway Quarters": [
+      13.1,
+      80.225
+    ],
+    "Noor Hotel": [
+      13.098,
+      80.235
+    ],
+    "Mental Hospital": [
+      13.09052,
+      80.24076
+    ],
+    "Kellis": [
+      13.08829,
+      80.24196
+    ],
+    "Royapetta": [
+      13.054,
+      80.264
+    ],
+    "Ajantha": [
+      13.047,
+      80.266
+    ],
+    "Valluvar Silai": [
+      13.04,
+      80.267
+    ],
+    "Mylapore Kolam": [
+      13.034,
+      80.268
+    ],
+    "Mandaveli Depot": [
+      13.025,
+      80.263
+    ],
+    "Telephone Exchange": [
+      12.999,
+      80.254
+    ],
+    "American Consulate": [
+      13.053,
+      80.25
+    ],
+    "Stellamary’s": [
+      13.046,
+      80.253
+    ],
+    "TTK Road": [
+      13.029,
+      80.252
+    ],
+    "St. Mary's Signal": [
+      13.029,
+      80.257
+    ],
+    "mandaveli Police Station": [
+      13.025,
+      80.262
+    ],
+    "Mandaveli market": [
+      13.029,
+      80.266
+    ],
+    "St.John School": [
+      13.024,
+      80.266
+    ],
+    "Sathya Studio Petrol Bunk": [
+      13.01603,
+      80.25967
+    ],
+    "Ambika Appalam Signal": [
+      13.005,
+      80.256
+    ],
+    "Indra Nagar": [
+      12.996,
+      80.252
+    ],
+    "Water Tank": [
+      12.993,
+      80.251
+    ],
+    "Indra Nagar Qutters": [
+      12.99,
+      80.25
+    ],
+    "Minjur Petrol Bunk": [
+      13.27852,
+      80.26018
+    ],
+    "BDO Office": [
+      13.26755,
+      80.26462
+    ],
+    "Nandhiyam Pakkam": [
+      13.26218,
+      80.27431
+    ],
+    "Patta Mandhi": [
+      13.251,
+      80.283
+    ],
+    "Valluvar Camp": [
+      13.242,
+      80.294
+    ],
+    "Thala Kuppam Bright": [
+      13.224,
+      80.315
+    ],
+    "Ennore Bus Stand": [
+      13.21478,
+      80.32088
+    ],
+    "Lift Gate": [
+      13.185,
+      80.312
+    ],
+    "Vimco Nagar": [
+      13.179,
+      80.307
+    ],
+    "Ajax": [
+      13.172,
+      80.305
+    ],
+    "Vellanchetty School": [
+      13.168,
+      80.305
+    ],
+    "Thiruvottiyur Market": [
+      13.163,
+      80.306
+    ],
+    "Thearadi": [
+      13.159,
+      80.303
+    ],
+    "Raja Kadai": [
+      13.15,
+      80.3
+    ],
+    "Toll Gate": [
+      13.144,
+      80.297
+    ],
+    "Lakshmi Koil": [
+      13.133,
+      80.296
+    ],
+    "Kasimedu": [
+      13.124,
+      80.294
+    ],
+    "Kalmandapam": [
+      13.115,
+      80.293
+    ],
+    "Royapuram market": [
+      13.109,
+      80.292
+    ],
+    "Standly": [
+      13.106,
+      80.287
+    ],
+    "Arts College": [
+      13.103,
+      80.287
+    ],
+    "Broadway": [
+      13.1,
+      80.287
+    ],
+    "Minerva": [
+      13.093,
+      80.286
+    ],
+    "Tondiarpet": [
+      13.129,
+      80.279
+    ],
+    "Agasthya": [
+      13.125,
+      80.284
+    ],
+    "Manigundu": [
+      13.12,
+      80.285
+    ],
+    "Thiyagaraja College": [
+      13.117,
+      80.285
+    ],
+    "pandiyan Theatre": [
+      13.112,
+      80.285
+    ],
+    "Triplicane": [
+      13.061,
+      80.274
+    ],
+    "Ratna café": [
+      13.054,
+      80.276
+    ],
+    "Alamaram (Triplicane)": [
+      13.049,
+      80.275
+    ],
+    "Light House": [
+      13.039,
+      80.279
+    ],
+    "Russian Embassy": [
+      13.037,
+      80.279
+    ],
+    "Santhome": [
+      13.033,
+      80.28
+    ],
+    "Pattinapakkam": [
+      13.028,
+      80.278
+    ],
+    "MRC Nagar": [
+      13.021,
+      80.27
+    ],
+    "Kancheepuram": [
+      12.835,
+      79.704
+    ],
+    "Periyar Nagar (Kancheepuram)": [
+      12.832,
+      79.735
+    ],
+    "Eganampettai": [
+      12.818,
+      79.776
+    ],
+    "Rajampettai": [
+      12.819,
+      79.792
+    ],
+    "Valaja": [
+      12.82,
+      79.81
+    ],
+    "Varanavasi": [
+      12.832,
+      79.884
+    ],
+    "Oragadam (Kancheepuram)": [
+      12.853,
+      79.958
+    ],
+    "Padapai": [
+      12.88626,
+      80.02104
+    ],
+    "Manivakkam": [
+      12.8937,
+      80.0648
+    ],
+    "Mudichur": [
+      12.911,
+      80.07
+    ],
+    "Tambaram Vidya Theater": [
+      12.924,
+      80.112
+    ],
+    "Tambaram Gate": [
+      12.922,
+      80.125
+    ],
+    "Chengalpet Hospital": [
+      12.681,
+      79.985
+    ],
+    "Chengalpet B.S": [
+      12.691,
+      79.976
+    ],
+    "Chengalpet Old B.S": [
+      12.692,
+      79.984
+    ],
+    "Vallam": [
+      12.69,
+      80.007
+    ],
+    "Thiruporur Kott Road": [
+      12.694,
+      80.035
+    ],
+    "Mullipakkam": [
+      12.702,
+      80.069
+    ],
+    "Karumpakkam": [
+      12.70521,
+      80.09113
+    ],
+    "Kottamedu": [
+      12.7106,
+      80.11056
+    ],
+    "Madaiyattur": [
+      12.713,
+      80.14
+    ],
+    "Singaperumal Koil": [
+      12.759,
+      80.005
+    ],
+    "Maraimalai Nagar": [
+      12.791,
+      80.033
+    ],
+    "Pothri": [
+      12.81986,
+      80.03674
+    ],
+    "Kuduvanchery": [
+      12.84489,
+      80.06168
+    ],
+    "Urapakkam": [
+      12.862,
+      80.073
+    ],
+    "Vandaloor": [
+      12.89229,
+      80.08586
+    ],
+    "Perukalaththur": [
+      12.905,
+      80.094
+    ],
+    "Irumpuliyur": [
+      12.914,
+      80.108
+    ],
+    "Kolapakkam": [
+      12.87,
+      80.107
+    ],
+    "Kandikai": [
+      12.85482,
+      80.14249
+    ],
+    "Melakottaiyur": [
+      12.846,
+      80.149
+    ],
+    "Kizhakottaiyur": [
+      12.841,
+      80.156
+    ],
+    "Mambakkam": [
+      12.82762,
+      80.16493
+    ],
+    "Puthubakkam": [
+      12.809,
+      80.186
+    ],
+    "Kundrathur": [
+      12.99801,
+      80.0976
+    ],
+    "Metha Nagar (Kundrathur)": [
+      12.987,
+      80.107
+    ],
+    "Anakaputhur": [
+      12.981,
+      80.129
+    ],
+    "Pammal": [
+      12.976,
+      80.139
+    ],
+    "Pallavaram": [
+      12.968,
+      80.151
+    ],
+    "Vels College": [
+      12.956,
+      80.163
+    ],
+    "Asthinapuram Bus Stand": [
+      12.938,
+      80.149
+    ],
+    "Bridge": [
+      12.936,
+      80.144
+    ],
+    "Varatharaja Theatre": [
+      12.935,
+      80.14
+    ],
+    "Minister House": [
+      12.93,
+      80.139
+    ],
+    "Adhinagar": [
+      12.927,
+      80.139
+    ],
+    "Selaiyur": [
+      12.922,
+      80.138
+    ],
+    "Camp Road": [
+      12.922,
+      80.143
+    ],
+    "Chrompet Saravana Stores": [
+      12.952,
+      80.142
+    ],
+    "MIT Gate": [
+      12.947,
+      80.137
+    ],
+    "MEPS Signal": [
+      12.939,
+      80.132
+    ],
+    "Mahalakshmi Nagar": [
+      12.923,
+      80.147
+    ],
+    "Balaji Nagar": [
+      12.896,
+      80.154
+    ],
+    "Eswanth Nagar": [
+      12.9,
+      80.157
+    ],
+    "Kozhi Pannai": [
+      12.903,
+      80.159
+    ],
+    "Sudarsan Nagar": [
+      12.909,
+      80.162
+    ],
+    "V.G.P Ambika Garden": [
+      12.915,
+      80.165
+    ],
+    "Chempakkam": [
+      12.92294,
+      80.16268
+    ],
+    "Gowriwakkam": [
+      12.922,
+      80.169
+    ],
+    "Santhoshapuram": [
+      12.921,
+      80.177
+    ],
+    "Medavakkam": [
+      12.9163,
+      80.19427
+    ],
+    "Perumbakkam": [
+      12.905,
+      80.209
+    ],
+    "Kumana Chavadi": [
+      13.052,
+      80.121
+    ],
+    "Kottupakkam": [
+      13.042,
+      80.131
+    ],
+    "Iyyappanthangal Depo": [
+      13.039,
+      80.135
+    ],
+    "Porur": [
+      13.035,
+      80.156
+    ],
+    "Mugalivakkam": [
+      13.029,
+      80.168
+    ],
+    "Ramapuram": [
+      13.024,
+      80.179
+    ],
+    "Nondam bakkam": [
+      13.018,
+      80.19
+    ],
+    "Butt Road": [
+      13.015,
+      80.2
+    ],
+    "Guindy Balaji Hospital": [
+      13.01,
+      80.209
+    ],
+    "Bai Kadai": [
+      13.02,
+      80.143
+    ],
+    "Mowlivakkam": [
+      13.026,
+      80.15
+    ],
+    "Valasaravakkam": [
+      13.041,
+      80.174
+    ],
+    "Kesvarthini": [
+      13.045,
+      80.181
+    ],
+    "Virugambakkam": [
+      13.047,
+      80.192
+    ],
+    "Avachi School": [
+      13.048,
+      80.195
+    ],
+    "Kasi": [
+      13.032,
+      80.209
+    ],
+    "Pondicherry Guest House": [
+      13.042,
+      80.193
+    ],
+    "Nasapakkam": [
+      13.034,
+      80.194
+    ],
+    "M.G.R Nagar Market": [
+      13.036,
+      80.201
+    ],
+    "K.K. Nagar Depo": [
+      13.04,
+      80.205
+    ],
+    "Udayam": [
+      13.036,
+      80.212
+    ],
+    "Ammpal Nagar": [
+      13.031,
+      80.21
+    ],
+    "Halda Signal": [
+      13.008,
+      80.224
+    ],
+    "Check Post": [
+      13.0,
+      80.223
+    ],
+    "Gurunanak": [
+      12.991,
+      80.22
+    ],
+    "Thandeswaram": [
+      12.984,
+      80.22
+    ],
+    "Vijaya Nagar B.S": [
+      12.976,
+      80.221
+    ],
+    "Tansi Nagar": [
+      12.978,
+      80.225
+    ],
+    "Baby Nagar": [
+      12.98,
+      80.229
+    ],
+    "Tharamani": [
+      12.981,
+      80.243
+    ],
+    "Kandanchavadi Bypass": [
+      12.965,
+      80.248
+    ],
+    "Erikarai": [
+      12.989,
+      80.215
+    ],
+    "Petrol Bunk (Velachery)": [
+      12.981,
+      80.217
+    ],
+    "Velacherry Railway Station": [
+      12.968,
+      80.221
+    ],
+    "Power House": [
+      13.052,
+      80.22
+    ],
+    "Meenatchi College": [
+      13.051,
+      80.227
+    ],
+    "B.B.C": [
+      13.05,
+      80.229
+    ],
+    "Murugan Idly Kadai": [
+      13.044,
+      80.234
+    ],
+    "IIT Nagar": [
+      13.022,
+      80.236
+    ],
+    "Madhya Kailash": [
+      13.00658,
+      80.24593
+    ],
+    "SRP Tools": [
+      12.979,
+      80.252
+    ],
+    "Kandanchavadi": [
+      12.967,
+      80.246
+    ],
+    "Perungudi": [
+      12.959,
+      80.245
+    ],
+    "Thorapakkam": [
+      12.942,
+      80.238
+    ],
+    "R.R.E": [
+      12.936,
+      80.235
+    ],
+    "P.T.C": [
+      12.929,
+      80.233
+    ],
+    "Okkiyam Pettai": [
+      12.921,
+      80.231
+    ],
+    "Karapakkam": [
+      12.913,
+      80.229
+    ],
+    "Dollar": [
+      12.906,
+      80.228
+    ],
+    "Vellammal School": [
+      12.903,
+      80.228
+    ],
+    "Aavin": [
+      12.894,
+      80.228
+    ],
+    "Ponniyamman Kovil (OMR)": [
+      12.886,
+      80.227
+    ],
+    "HP Bunk": [
+      12.882,
+      80.227
+    ],
+    "Kumaran Nagar": [
+      12.87765,
+      80.22665
+    ],
+    "Sathyabama": [
+      12.871,
+      80.226
+    ],
+    "Puluthi Wakkam Police Booth": [
+      12.975,
+      80.201
+    ],
+    "Surender Nagar": [
+      12.984,
+      80.201
+    ],
+    "Pilaryar Kovil": [
+      12.989,
+      80.202
+    ],
+    "Vandi Karan Bus Stop": [
+      12.993,
+      80.206
+    ],
+    "N.G.O Colony": [
+      12.998,
+      80.207
+    ],
+    "Mount R.S": [
+      12.996,
+      80.199
+    ],
+    "Blue Bikes": [
+      12.99,
+      80.198
+    ],
+    "Brinda Nagar": [
+      12.984,
+      80.196
+    ],
+    "Vanuvampettai": [
+      12.978,
+      80.196
+    ],
+    "Palavanthangal Subway": [
+      12.991,
+      80.184
+    ],
+    "Chidamparam Stores": [
+      12.985,
+      80.186
+    ],
+    "Park": [
+      12.982,
+      80.186
+    ],
+    "Pillaiyar Kovil (Nanganallur)": [
+      12.979,
+      80.186
+    ],
+    "UTI Bank": [
+      12.967,
+      80.202
+    ],
+    "Ponniyamman Kovil (Madipakkam)": [
+      12.965,
+      80.204
+    ],
+    "Balaya Garden": [
+      12.964,
+      80.206
+    ],
+    "Ram Nagar": [
+      12.965,
+      80.21
+    ],
+    "Kaiveli Balaji Nagar": [
+      12.96302,
+      80.21593
+    ],
+    "Kelkatalai": [
+      12.956,
+      80.187
+    ],
+    "Kovilam Pakkam": [
+      12.949,
+      80.187
+    ],
+    "Vallaikal": [
+      12.939,
+      80.189
+    ],
+    "S. Kolathur": [
+      12.95,
+      80.198
+    ],
+    "Balaji Dental College": [
+      12.944,
+      80.208
+    ],
+    "Narayana Puram": [
+      12.94,
+      80.206
+    ],
+    "Pallikaranai": [
+      12.937,
+      80.203
+    ],
+    "Oil Mill": [
+      12.928,
+      80.202
+    ],
+    "Jaya Chandran Nagar": [
+      12.91723,
+      80.19287
+    ],
+    "Avaai Home": [
+      13.0,
+      80.263
+    ],
+    "Rajaji Bhavan": [
+      13.0,
+      80.269
+    ],
+    "Maharaja Store": [
+      12.998,
+      80.268
+    ],
+    "Spencer": [
+      12.995,
+      80.265
+    ],
+    "Vannadurai": [
+      12.992,
+      80.26
+    ],
+    "Thiruvanmiyur Signal": [
+      12.99,
+      80.257
+    ],
+    "Depot": [
+      12.986,
+      80.259
+    ],
+    "Marutheswarar Kovil": [
+      12.984,
+      80.26
+    ],
+    "R.M.Hospital": [
+      12.98,
+      80.259
+    ],
+    "Srinivasa Puram": [
+      12.974,
+      80.259
+    ],
+    "Kottivakkam": [
+      12.969,
+      80.258
+    ],
+    "Palavakkam": [
+      12.958,
+      80.255
+    ],
+    "Unversity Qutters": [
+      12.953,
+      80.254
+    ],
+    "Neelangarai": [
+      12.947,
+      80.254
+    ],
+    "Nilangarai Police Station": [
+      12.942,
+      80.253
+    ],
+    "Vettuvangani": [
+      12.934,
+      80.252
+    ],
+    "Enjambakkam": [
+      12.91884,
+      80.25092
+    ],
+    "Akkarai": [
+      12.898,
+      80.247
+    ],
+    "Koovathur": [
+      12.443,
+      80.116
+    ],
+    "Kalpakkam": [
+      12.515,
+      80.157
+    ],
+    "Poonjeri": [
+      12.6148,
+      80.1721
+    ],
+    "Mamallapuram": [
+      12.617,
+      80.194
+    ],
+    "Thiruvidanthai": [
+      12.763,
+      80.246
+    ],
+    "Kovalam": [
+      12.78831,
+      80.24324
+    ],
+    "Kanathur": [
+      12.85,
+      80.241
+    ],
+    "Panayur": [
+      12.873,
+      80.244
+    ],
+    "Pettai": [
+      12.6,
+      80.059
+    ],
+    "Teachers Colony": [
+      12.602,
+      80.06
+    ],
+    "Kothimangalam": [
+      12.604,
+      80.062
+    ],
+    "Kana Kovil Pettai": [
+      12.606,
+      80.062
+    ],
+    "Thiru. Bus Stand": [
+      12.609,
+      80.063
+    ],
+    "Thiru. Market": [
+      12.61,
+      80.066
+    ],
+    "Nerumbur Koot Road": [
+      12.611,
+      80.075
+    ],
+    "Anupuram": [
+      12.57,
+      80.129
+    ],
+    "Poonjeri Koot Road": [
+      12.6148,
+      80.1721
+    ],
+    "Thandalam": [
+      12.682,
+      80.155
+    ],
+    "Thirupporur B.S": [
+      12.72216,
+      80.18723
+    ],
+    "Pillaiyar Kovil (Thirupporur)": [
+      12.72984,
+      80.18903
+    ],
+    "Kannagapattu": [
+      12.736,
+      80.19
+    ],
+    "Kalavakkam": [
+      12.744,
+      80.2
+    ],
+    "Vijaya Shanthi": [
+      12.75977,
+      80.20885
+    ],
+    "Senganmal": [
+      12.769,
+      80.216
+    ],
+    "Publicity": [
+      12.779,
+      80.22
+    ],
+    "Kelambakkam P.S": [
+      12.786,
+      80.222
+    ],
+    "Navalur": [
+      12.845,
+      80.226
+    ],
+    "Kelambakkam Signal": [
+      12.786,
+      80.222
+    ],
+    "Chettinadu": [
+      12.794,
+      80.223
+    ],
+    "Hindustan": [
+      12.801,
+      80.224
+    ],
+    "Padur": [
+      12.806,
+      80.224
+    ],
+    "Padur Roundana": [
+      12.811,
+      80.228
+    ],
+    "Kazhipattur": [
+      12.819,
+      80.231
+    ],
+    "Sipcot": [
+      12.831,
+      80.23
+    ],
+    "Navalur Tollgate": [
+      12.838,
+      80.228
+    ],
+    "Alamaram (Navalur)": [
+      12.861,
+      80.226
+    ]
+  }
+}

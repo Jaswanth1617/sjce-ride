@@ -69,7 +69,7 @@ class HostedTests(unittest.TestCase):
             route="04",
             college="07:10",
             home="16:00",
-            stops="Lake | 12.84 | 80.14\nCampus | 12.85 | 80.16",
+            stops="Lake | 12.84 | 80.14\nSJCE Campus | 12.8698 | 80.2196",
         )
         self.call("admin-bus", a, bus="12", plate="TN 00 XX 0000")
 
@@ -166,7 +166,7 @@ class HostedTests(unittest.TestCase):
             0,
         )
 
-    def test_first_run_is_empty_and_private(self):
+    def test_first_run_only_contains_published_services(self):
         with self.assertRaises(ride.Problem):
             self.call("login", role="student", id="22CS1048", password="RideDemo!26")
         with self.assertRaises(ride.Problem):
@@ -174,7 +174,8 @@ class HostedTests(unittest.TestCase):
         self.assertFalse(self.files)
         token = self.setup_office()
         s = self.call("admin-state", token)
-        for key in ("routes", "buses", "trips", "cases", "holds", "pending"):
+        self.assertEqual(len(s["routes"]), 57)
+        for key in ("buses", "trips", "cases", "holds", "pending"):
             self.assertFalse(s[key])
         with self.assertRaises(ride.Problem):
             self.call("setup", **self.info)
@@ -189,7 +190,7 @@ class HostedTests(unittest.TestCase):
                 college="08:00",
                 home="15:30",
             )
-        self.assertFalse(self.call("admin-state", token)["routes"])
+        self.assertEqual(self.call("admin-state", token)["routes"], s["routes"])
         self.assertIsNone(ride.REQUEST_DB.get())
 
     def test_activation_revoke(self):

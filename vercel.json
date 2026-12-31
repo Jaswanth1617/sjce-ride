@@ -4,7 +4,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{shared/network.json,shared/schema.sql,shared/schema.postgres.sql,shared/db.py,shared/security.py,shared/push.py,student_teacher_driver/*.py,admin_portal/*.py,server.py}"
+      "includeFiles": "{shared/network.json,shared/assets/sjce-routes.json,shared/schema.sql,shared/schema.postgres.sql,shared/db.py,shared/security.py,shared/push.py,student_teacher_driver/*.py,admin_portal/*.py,server.py}"
     }
   },
   "rewrites": [

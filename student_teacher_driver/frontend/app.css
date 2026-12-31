@@ -970,3 +970,4 @@ html[lang="ta"] [data-page="register"] .role-row button { font-size:12px; }
   color:#493a10;
   font-size:13px;
 }
+#route-list article[hidden] {display:none!important}

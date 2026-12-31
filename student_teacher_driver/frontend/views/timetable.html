@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bus routes &amp; timings · SJCE Ride</title>
+  <link rel="stylesheet" href="/assets/leaflet.css">
+  <link rel="stylesheet" href="/assets/openfreemap/maplibre-gl.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/views/timetable.css">
+  <script defer src="/assets/leaflet.js"></script>
+  <script defer src="/assets/sjce-paths.js"></script>
+  <script defer src="/assets/ride-map.js?v=5"></script>
+  <script defer src="/timetable.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/assets/898418.png" width="48" height="48" alt="">SJCE Ride</a>
+  <a class="access" href="/" id="access">Sign in to track</a>
+</header>
+<main>
+  <div class="headline"><h1>Bus routes <span>&amp; timings</span></h1><p>To campus · 2025–26 · All times in IST</p></div>
+  <div class="layout">
+    <aside>
+      <label for="filter"><span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input type="search" id="filter" placeholder="Search route or stop" aria-label="Search route or stop">
+      </label>
+      <p id="count" role="status">Loading routes…</p>
+      <div id="services"></div>
+    </aside>
+    <article id="summary-panel" hidden>
+      <div class="summary">
+        <div><strong id="badge"></strong><h2 id="origin"></h2></div>
+        <p id="meta"></p>
+      </div>
+      <p id="warning" hidden></p>
+      <section id="preview">
+        <div id="map" aria-label="Approximate morning route"></div>
+        <div id="caption"><p>Approximate path · Scheduled stops</p><button id="fit">Fit route</button></div>
+        <h3>Boarding points</h3>
+        <ol id="stops"></ol>
+      </section>
+    </article>
+  </div>
+  <footer>St Joseph's College Of Engineering · Department of Transport<br>Bus Route &amp; Timings Schedules 2025–26</footer>
+</main>
+</body>
+</html>
