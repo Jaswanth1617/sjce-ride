@@ -3,13 +3,16 @@
 
     
     <header class="flex flex-col items-start gap-gutter-md pt-gutter-sm">
-      <div class="flex items-center gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm login-brand">
         
         <img src="/assets/898418.png" alt="SJCE Ride — St. Joseph's Group of Institutions" class="w-16 h-16 object-contain shrink-0 mix-blend-multiply">
         <div class="flex flex-col text-left">
           <span class="font-headline text-headline-md text-on-surface tracking-tight">SJCE Ride</span>
           <span class="font-label text-label-sm text-on-surface-variant">St Joseph's College Of Engineering</span>
         </div>
+        <button id="ride-preferences" type="button" class="pill" aria-label="Language and GPS" title="Language and GPS">
+          <span class="material-symbols-outlined" aria-hidden="true">tune</span>
+        </button>
       </div>
 
       <div class="flex flex-col gap-gutter-xs">
@@ -21,6 +24,39 @@
         </p>
       </div>
     </header>
+
+    <section id="welcome" hidden aria-labelledby="welcome-title" translate="no">
+      <h1 id="welcome-title" tabindex="-1" class="font-headline"></h1>
+      <fieldset>
+        <legend id="language-label"></legend>
+        <label>
+          <span class="initial" aria-hidden="true">A</span>
+          <strong lang="en">English</strong>
+          <input type="radio" name="welcome-language" value="en">
+        </label>
+        <label>
+          <span class="initial" aria-hidden="true">அ</span>
+          <strong lang="ta">தமிழ்</strong>
+          <input type="radio" name="welcome-language" value="ta">
+        </label>
+        <label>
+          <span class="initial" aria-hidden="true">अ</span>
+          <strong lang="hi">हिन्दी<small id="driver-voice"></small></strong>
+          <input type="radio" name="welcome-language" value="hi">
+        </label>
+      </fieldset>
+      <div class="gps-note">
+        <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
+        <div><h2 id="gps-title" class="font-headline"></h2><p id="gps-hint"></p></div>
+      </div>
+      <div class="welcome-actions">
+        <button id="enable-location" type="button" class="action dark">
+          <span id="gps-label"></span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </button>
+        <button id="skip-location" type="button" class="action"></button>
+        <p id="gps-status" role="status"></p>
+      </div>
+    </section>
 
     
     <main class="flex-1 flex flex-col justify-center py-gutter-lg gap-gutter-lg">

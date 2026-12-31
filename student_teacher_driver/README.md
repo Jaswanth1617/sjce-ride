@@ -4,6 +4,8 @@
 
 Students and teachers use the same rider screens. Their accounts have separate pickup stops, reminders and inboxes. Drivers use the same sign-in page and have their own trip screens. The driver's stop list counts student and teacher requests separately.
 
+On the first visit, choose language and optional GPS access before signing in. The browser remembers these preferences. Use the settings button at the top of sign-in to reopen them. Disabling GPS here leaves bus tracking available. Drivers can still enable GPS manually for a trip.
+
 ## Find a screen
 
 | Task | Source |
@@ -11,7 +13,7 @@ Students and teachers use the same rider screens. Their accounts have separate p
 | Sign in or register | [Login](frontend/views/login.html) |
 | Browse all pickup stops and morning times | [Bus routes](frontend/views/timetable.html) next to the notification bell on Home |
 | Track a bus and request pickup | [Home](frontend/views/home.html) · [Hold My Place](frontend/views/hold.html) |
-| Configure reminders and permissions | [Alarms](frontend/views/alarm.html) · [GPS](frontend/views/gps.html) · [Language](frontend/views/language.html) |
+| Configure reminders and permissions | [Alarms](frontend/views/alarm.html) · [Language and GPS](frontend/views/login.html) |
 | View a rider profile or report an issue | [Profile](frontend/views/profile.html) · [Support](frontend/views/support.html) |
 | Choose a bus and route | [Driver home](frontend/views/driver.html) · [Routes](frontend/views/routes.html) |
 | Run a trip and confirm the bus is empty | [Live trip](frontend/views/live.html) · [End trip](frontend/views/end.html) |

@@ -174,7 +174,12 @@ async function login() {
   };
   const footer = $("footer");
   footer.style.flexWrap = "wrap";
-  footer.innerHTML = `<a class="pill" href="${window.rideNative?.office || "/admin"}">Admin</a><span class="small">SJCE Ride · Transport services</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.innerHTML = `<a class="pill" href="${window.rideNative?.office || "/admin"}">Admin</a><span class="small">SJCE Ride · Transport services</span>`;
+  $("#ride-preferences").onclick = async () => {
+    await welcome();
+    translatePanel(document.body);
+    $("#ride-preferences").focus();
+  };
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -209,10 +214,15 @@ async function login() {
           id: id.value,
           password: pw.value,
         });
+        const langKey = "ride-lang-" + id.value.trim().toUpperCase();
+        const choice = store.welcomeLanguage || localStorage.getItem(langKey) ||
+          localStorage.getItem("ride-welcome") || data.language;
+        if (LANG_ORDER.includes(choice)) {
+          localStorage.lang = choice;
+          localStorage.setItem(langKey, choice);
+        }
         store.clear();
         store.token = data.token;
-        const choice = localStorage.getItem("ride-lang-" + id.value.trim().toUpperCase()) || data.language;
-        if (LANG_ORDER.includes(choice)) localStorage.lang = choice;
         location.replace(url(r === "driver" ? "driver" : "home"));
       });
     };
@@ -310,53 +320,76 @@ function register(role, reg) {
     }
   };
 }
-function onboarding() {
-  if (page === "language") {
-    put($("header span"), "SJCE Ride");
-    put(
-      $("header p"),
-      "Choose a language for driver directions and stop announcements.",
-    );
-    put(
-      $("footer p"),
-      "Change this setting here or on the driver home screen.",
-    );
-    const bs = all("main button");
-    function select(i) {
-      localStorage.lang = LANG_ORDER[i] || "en";
-      bs.forEach((b, j) => {
-        b.style.background = i === j ? "#ddf5e9" : "white";
-        b.setAttribute("aria-checked", i === j ? "true" : "false");
-        put(
-          b.lastElementChild,
-          i === j ? "check_circle" : "radio_button_unchecked",
-        );
-      });
-    }
-    bs.forEach((b, i) => bind(b, () => select(i)));
-    select(Math.max(0, LANG_ORDER.indexOf(appLang())));
-    $("header a").href = "/";
-    $("footer a").href = url("gps");
-  } else {
-    all("a").forEach((b, i) => (b.href = i ? "/" : url("language")));
-    put(
-      $("main p"),
-      "Location is optional. Riders can see their own position on the map. Drivers can share bus GPS during a trip.",
-    );
-    put(
-      all("main p")[1],
-      "Your position stays on this device unless you share GPS as the driver.",
-    );
-    bind($("#allow-gps-btn"), () =>
-      navigator.geolocation.getCurrentPosition(
-        () => {
-          localStorage.locate = "1";
-          location.href = "/";
-        },
-        () => toast("Access denied. You can still sign in."),
-      ),
-    );
+// Keep the login URL, role and activation fragment intact during first-run setup.
+function welcome() {
+  const panel = $("#welcome"), enable = $("#enable-location"), skip = $("#skip-location");
+  const radios = all('input[name="welcome-language"]', panel);
+  let language = appLang();
+  const copy = (en, ta, hi) => trLang(en, ta, hi, language);
+  function paint() {
+    panel.lang = language;
+    put($("#welcome-title"), copy("Welcome to SJCE Ride", "வரவேற்கிறோம்!", "SJCE Ride में आपका स्वागत है"));
+    put($("#language-label"), copy("Choose your language", "உங்கள் மொழியைத் தேர்வு செய்யவும்", "अपनी भाषा चुनें"));
+    put($("#driver-voice"), copy("Driver directions and voice alerts", "ஓட்டுநர் குரல் அறிவிப்புகள்", "चालक के निर्देश और आवाज़ अलर्ट"));
+    put($("#gps-title"), copy("Use GPS?", "GPS பயன்படுத்த வேண்டுமா?", "GPS चालू करें?"));
+    put($("#gps-hint"), copy(
+      "See your location on the map. You can track your bus without GPS. Drivers share location only during trips.",
+      "உங்கள் இருப்பிடத்தை வரைபடத்தில் காணலாம். பேருந்தைக் காண GPS தேவையில்லை. ஓட்டுநர் இருப்பிடம் பயணத்தில் மட்டும் பகிரப்படும்.",
+      "नक्शे पर अपनी जगह देखें। बिना GPS भी बस देख सकते हैं। चालक केवल यात्रा के दौरान लोकेशन साझा करते हैं।"
+    ));
+    put($("#gps-label"), copy("Enable GPS & continue", "GPS இயக்கித் தொடரவும்", "GPS चालू करके आगे बढ़ें"));
+    put(skip, copy("Continue without GPS", "GPS இல்லாமல் தொடரவும்", "बिना GPS आगे बढ़ें"));
   }
+  for (const input of radios) {
+    input.checked = input.value === language;
+    input.onchange = () => {
+      language = input.value;
+      paint();
+    };
+  }
+  paint();
+  panel.hidden = false;
+  root.classList.add("welcome-mode");
+  document.body.classList.remove("loading");
+  window.scrollTo(0, 0);
+  $("#welcome-title").focus({preventScroll:true});
+  return new Promise(resolve => {
+    let done = false;
+    function finish(allowed, unavailable = false) {
+      // A slow or dismissed permission prompt may resolve after Skip.
+      if (done) return;
+      done = true;
+      localStorage.lang = language;
+      localStorage.setItem("ride-welcome", language);
+      store.welcomeLanguage = language;
+      localStorage.locate = allowed ? "1" : "0";
+      document.documentElement.lang = language;
+      panel.hidden = true;
+      root.classList.remove("welcome-mode");
+      enable.disabled = false;
+      put($("#gps-status"), "");
+      window.scrollTo(0, 0);
+      if (unavailable) toast(copy(
+        "GPS unavailable. You can still sign in.",
+        "GPS கிடைக்கவில்லை. நீங்கள் உள்நுழையலாம்.",
+        "GPS उपलब्ध नहीं है। आप फिर भी साइन इन कर सकते हैं।"
+      ));
+      resolve();
+    }
+    skip.onclick = () => finish(false);
+    enable.onclick = () => {
+      enable.disabled = true;
+      put($("#gps-status"), copy("Waiting for location access…", "இருப்பிட அனுமதிக்காகக் காத்திருக்கிறது…", "लोकेशन की अनुमति की प्रतीक्षा है…"));
+      const failed = () => finish(false, true);
+      try {
+        if (!navigator.geolocation) return failed();
+        navigator.geolocation.getCurrentPosition(() => finish(true), failed,
+          {timeout: 10000, maximumAge: 60000});
+      } catch {
+        failed();
+      }
+    };
+  });
 }
 function unlock() {
   try {
@@ -1293,7 +1326,7 @@ function selectPath() {
   return dir === "home" ? path.reverse() : path;
 }
 async function startTrip() {
-  store.sharing = window.rideNative ? "off" : "on";
+  store.sharing = !window.rideNative && localStorage.locate === "1" ? "on" : "off";
   try {
     return await update("start", { bus: busNo, routes: selected });
   } catch (err) {
@@ -1973,9 +2006,20 @@ function render() {
 async function boot() {
   document.documentElement.lang = appLang();
   if (page === "register") await setupRegistration();
-  else if (page === "login") await login();
-  else if (["gps", "language"].includes(page)) onboarding();
-  else {
+  else if (page === "login") {
+    const params = new URLSearchParams(location.search);
+    if (params.has("setup") || !LANG_ORDER.includes(localStorage.getItem("ride-welcome"))) {
+      if (params.has("setup")) {
+        params.delete("setup");
+        history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
+      }
+      await welcome();
+      document.body.classList.add("loading");
+    }
+    await login();
+  } else if (["gps", "language"].includes(page)) {
+    return location.replace("/?setup=1");
+  } else {
     if (!store.token) return location.replace("/");
 
     await update();

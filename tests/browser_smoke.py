@@ -55,6 +55,39 @@ with server.make_server(
             p.locator("#credentials [type=submit]").click()
             p.locator(".campus-actions").wait_for()
         else:
+            p.locator("#welcome").wait_for()
+            assert not p.locator("#tab-student").is_visible()
+            if role == "student":
+                snap(p, "welcome")
+                p.locator('[name=welcome-language][value=ta]').check()
+                snap(p, "welcome-ta")
+                assert "GPS இல்லாமல்" in p.locator("#skip-location").inner_text()
+                p.locator("#skip-location").click()
+                p.locator("#ride-preferences").wait_for()
+                assert "மாணவர்" in p.locator("#tab-student").inner_text()
+                p.reload()
+                p.locator("#ride-preferences").wait_for()
+                assert p.locator("#welcome").is_hidden()
+                p.locator("#ride-preferences").click()
+                p.locator('[name=welcome-language][value=en]').check()
+                # Skipping takes precedence over a late permission response.
+                p.evaluate("navigator.geolocation.getCurrentPosition = ok => window.lateGPS = ok")
+                p.locator("#enable-location").click()
+                p.locator("#skip-location").click()
+                p.evaluate("window.lateGPS()")
+                assert "Student" in p.locator("#tab-student").inner_text()
+                assert p.evaluate("localStorage.locate") == "0"
+            elif role == "teacher":
+                p.context.grant_permissions(["geolocation"])
+                p.context.set_geolocation({"latitude": 12.9, "longitude": 80.2})
+                p.locator("#enable-location").click()
+                p.locator("#ride-preferences").wait_for()
+                assert p.evaluate("localStorage.locate") == "1"
+            else:
+                p.context.grant_permissions([])
+                p.locator("#enable-location").click()
+                p.locator("#ride-preferences").wait_for()
+                assert p.evaluate("localStorage.locate") == "0"
             p.locator("#tab-" + role).click()
             registration = p.locator("#signup-link")
             assert registration.is_visible()
@@ -322,6 +355,8 @@ with server.make_server(
         for rider in (p, f):
             rider.get_by_role("link", name="Sign Out", exact=True).click()
             rider.wait_for_url(base + "/")
+            rider.locator("#ride-preferences").wait_for()
+            assert rider.locator("#welcome").is_hidden()
         p.evaluate("localStorage.lang='ta'")
         p.route("**/api/config", lambda route: route.fulfill(json={"signup": True}))
         p.goto(base + "/views/register.html")

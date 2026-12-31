@@ -18,6 +18,7 @@ async function setupRegistration() {
   $("#signup-lang").onclick = () => {
     localStorage.lang = appLang() === "ta" ? "en" : "ta";
     document.documentElement.lang = appLang();
+    choose.elements.language.value = appLang();
     put($("#signup-lang"), appLang() === "ta" ? "English" : "தமிழ்");
     translatePanel(document.body);
     selectRole(role);
@@ -51,6 +52,7 @@ async function setupRegistration() {
     challenge = proof = identity = null;
     verify.reset();
     choose.reset();
+    choose.elements.language.value = appLang() === "ta" ? "ta" : "en";
     put($("#choose button"), finishLabel);
     put($("#example"), "");
     stage(0, "Create your account", byInvite
@@ -149,6 +151,7 @@ async function setupRegistration() {
         details.reset();
         localStorage.lang = language;
         localStorage.setItem("ride-lang-" + identity.id.toUpperCase(), language);
+        store.welcomeLanguage = language;
         sessionStorage.setItem("ride-activated", "1");
         location.replace("/?role=" + role);
         return;

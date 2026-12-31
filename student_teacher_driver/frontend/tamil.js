@@ -12,6 +12,7 @@ const tamilCopy = new Map(Object.entries({
   "Location is optional. Riders can see their own position on the map. Drivers can share bus GPS during a trip.":"இருப்பிடப் பகிர்வு விருப்பமானது. பயணிகள் தங்கள் இருப்பிடத்தைப் பார்க்கலாம். ஓட்டுநர்கள் பயணத்தின் போது GPS பகிரலாம்.",
   "Your position stays on this device unless you share GPS as the driver.":"ஓட்டுநராக GPS பகிர்ந்தால் மட்டும் இருப்பிடம் அனுப்பப்படும்.",
   "Get a timely heads-up before boarding so you never miss your morning pickup.":"காலைப் பேருந்து வருவதற்கு முன் அறிவிப்பு பெறுங்கள்.",
+  "Language and GPS":"மொழி மற்றும் GPS",
   "Student":"மாணவர்", "Driver":"ஓட்டுநர்", "Teacher":"ஆசிரியர்",
   "Student Sign In":"மாணவர் உள்நுழைவு", "Teacher Sign In":"ஆசிரியர் உள்நுழைவு",
   "Driver Sign In":"ஓட்டுநர் உள்நுழைவு", "Sign In":"உள்நுழைக", "Sign in":"உள்நுழைக",
@@ -229,10 +230,17 @@ function translatePanel(panel) {
       node.data = result;
     }
   }
-  if (tamil) for (const el of panel.querySelectorAll("[placeholder],[aria-label]")) {
+  for (const el of panel.querySelectorAll("[placeholder],[aria-label]")) {
     for (const attr of ["placeholder","aria-label"]) {
-      const value = el.getAttribute(attr);
-      if (value && tamilCopy.has(value)) el.setAttribute(attr, tamilCopy.get(value));
+      const node = el.getAttributeNode(attr);
+      if (!node) continue;
+      const old = originalLabels.get(node);
+      const source = old && old.result === node.value ? old.source : node.value;
+      const result = tamil ? (tamilCopy.get(source) ?? source) : source;
+      if (result !== node.value) {
+        originalLabels.set(node, {source, result});
+        node.value = result;
+      }
     }
   }
 }
