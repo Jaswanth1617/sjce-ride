@@ -16,7 +16,7 @@ async function setupRegistration() {
   let role, identity, challenge, proof, timer, busy = false, retryAt = 0;
   $("header").insertAdjacentHTML("beforeend", '<button class="pill" type="button" id="signup-lang">' + (appLang() === "ta" ? "English" : "தமிழ்") + '</button>');
   $("#signup-lang").onclick = () => {
-    localStorage.lang = appLang() === "ta" ? "en" : "ta";
+    devicePrefs.lang = appLang() === "ta" ? "en" : "ta";
     document.documentElement.lang = appLang();
     choose.elements.language.value = appLang();
     put($("#signup-lang"), appLang() === "ta" ? "English" : "தமிழ்");
@@ -149,19 +149,19 @@ async function setupRegistration() {
       if (byInvite) {
         await api("activate", {role, id:identity.id, token:proof, password:fields.password.value});
         details.reset();
-        localStorage.lang = language;
-        localStorage.setItem("ride-lang-" + identity.id.toUpperCase(), language);
+        devicePrefs.lang = language;
+        devicePrefs.setItem("ride-lang-" + identity.id.toUpperCase(), language);
         store.welcomeLanguage = language;
-        sessionStorage.setItem("ride-activated", "1");
+        store.setItem("ride-activated", "1");
         location.replace("/?role=" + role);
         return;
       }
       const data = await api("signup-complete", {...identity, proof, language,
         password:fields.password.value, confirm:fields.confirm.value});
       details.reset();
-      store.clear();
+      clearRideSession();
       store.token = data.token;
-      localStorage.lang = data.language;
+      devicePrefs.lang = data.language;
       location.replace(url(data.role === "driver" ? "driver" : "home"));
     });
   };

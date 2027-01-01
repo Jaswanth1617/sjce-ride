@@ -153,7 +153,54 @@ with server.make_server(
         else:
             page.locator("#bus-routes").wait_for()
 
+    def check_startup():
+        page = b.new_page(viewport={"width": 375, "height": 760})
+        page.set_default_timeout(6500)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("https://**", lambda r: r.abort())
+        page.add_init_script("""
+            AbortSignal.timeout = undefined;
+            String.prototype.replaceAll = undefined;
+            sessionStorage.routes = 'invalid';
+            Object.defineProperty(window, 'localStorage', {
+                get: () => { throw Error('Storage blocked'); }
+            });
+        """)
+        page.route("**/api/config", lambda r: r.fulfill(status=503, json={"error": "Unavailable"}))
+        page.goto(base + "/")
+        page.locator("#skip-location").click()
+        for role in ("teacher", "driver", "student"):
+            page.locator("#tab-" + role).click()
+            page.locator("#panel-" + role + " form").wait_for()
+        assert page.evaluate("sessionStorage.routes") is None
+        assert page.locator("#signup-link").is_visible()
+        page.route("**/api/login", lambda r: r.fulfill(content_type="text/html", body="Unavailable"))
+        form = page.locator("#panel-student form")
+        form.locator("input").first.fill("fixture")
+        form.locator("input").nth(1).fill("invalid-response-test")
+        form.locator("[type=submit]").click()
+        page.get_by_text("Server unavailable", exact=False).wait_for()
+        assert page.evaluate("sessionStorage.token") is None
+        page.evaluate("sessionStorage.token = 'expired-fixture'")
+        reads = []
+
+        def state(route):
+            reads.append(1)
+            route.fulfill(status=503 if len(reads) <= 2 else 401, json={"error": "Unavailable"})
+
+        page.route("**/api/state", state)
+        page.goto(base + "/views/home.html")
+        retry = page.get_by_role("button", name="Try again")
+        retry.wait_for()
+        assert len(reads) == 2 and page.evaluate("sessionStorage.token") == "expired-fixture"
+        retry.click()
+        page.locator("#tab-student").wait_for()
+        assert "session expired" in page.locator("#toast").inner_text()
+        assert len(reads) == 3 and page.evaluate("sessionStorage.token") is None
+        page.close()
+
     try:
+        check_startup()
         p = tab("student", "22CS1048")
         if p.locator("#trip-choice span").inner_text() == "Towards home":
             p.locator("#trip-choice button").click()

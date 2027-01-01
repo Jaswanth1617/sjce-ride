@@ -1,9 +1,31 @@
 "use strict";
 const $ = (q, parent = document) => parent.querySelector(q),
   all = (q, parent = document) => [...parent.querySelectorAll(q)];
+// Some in-app browsers expose Storage but throw on first access or write.
+function availableStorage(name) {
+  try {
+    const storage = window[name];
+    storage.setItem("ride-storage-test", "1");
+    storage.removeItem("ride-storage-test");
+    return storage;
+  } catch {
+    return null;
+  }
+}
+const tabStorage = availableStorage("sessionStorage");
+const devicePrefs = availableStorage("localStorage") || tabStorage || {
+  getItem(key) { return this[key] ?? null; },
+  setItem(key, value) { this[key] = value; },
+};
+function clearRideSession() {
+  // Keep language preferences if they were saved in this tab.
+  for (const key of ["token", "dir", "last", "manualWindow", "routeDay",
+    "routes", "bus", "sharing", "push", "welcomeLanguage", "rideExpired"])
+    store.removeItem(key);
+}
 const page = document.body.dataset.page,
   root = document.body.firstElementChild,
-  store = sessionStorage,
+  store = tabStorage || { getItem: () => null, removeItem() {} },
   practice = store.token?.startsWith("trial.");
 const url = (k) =>
   "/views/" +
@@ -13,11 +35,11 @@ const url = (k) =>
 const go = (k) => location.assign(url(k));
 const esc = (x) =>
   String(x ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 const fmt = (t) =>
   new Date(t * 1000).toLocaleTimeString("en-IN", {
     hour: "numeric",
@@ -42,7 +64,7 @@ let D,
   U,
   stamp = 0,
   seq = 0,
-  dir = store.dir || "college",
+  dir = store.dir === "home" ? "home" : "college",
   alertTimer,
   audioCtx,
   locked = false;
@@ -82,13 +104,20 @@ async function guard(fn) {
     console.error(e);
   }
 }
+function serviceError() {
+  return Object.assign(Error("Server unavailable. Check the connection and try again."), {
+    retryable: true,
+  });
+}
 async function api(action, data = {}) {
-  let res;
+  let res, result, timer;
   try {
     const headers = {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + (store.token || ""),
     };
+    if (store.token) headers.Authorization = "Bearer " + store.token;
+    const controller = !window.rideNative && window.AbortController && new AbortController();
+    if (controller) timer = setTimeout(() => controller.abort(), 15000);
     const payload = { direction: dir, ...data };
     res = window.rideNative
       ? await window.rideNative.post(action, headers, payload)
@@ -97,30 +126,31 @@ async function api(action, data = {}) {
           credentials: "same-origin",
           headers,
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(15000),
+          signal: controller ? controller.signal : undefined,
         });
-  } catch {
-    throw Error("Server unavailable. Check the connection and try again.");
-  }
-  let result = {};
-  const mime = res.headers.get("Content-Type") || "";
-  if (mime.includes("application/json")) {
-    try {
-      result = await res.json();
-    } catch {
-      result = {};
+    if (res.headers.get("Content-Type")?.includes("application/json")) {
+      result = await res.json().catch(() => null);
     }
+  } catch {
+    throw serviceError();
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
-    if (res.status === 401 && page !== "login") {
+    if (res.status === 401 && store.token && page !== "login" && page !== "register") {
       stopGpsWatch();
-      store.clear();
+      clearRideSession();
+      store.rideExpired = "1";
       location.replace("/");
+      throw Object.assign(Error("Session expired."), { redirecting: true });
     }
-    throw Error(
-      typeof result.error === "string" ? result.error : "Please try again.",
-    );
+    const error = Error(typeof result?.error === "string" ? result.error : "Please try again.");
+    error.retryable = res.status >= 500;
+    throw error;
   }
+  if (!result || typeof result !== "object" || Array.isArray(result)) throw serviceError();
+  if (["signup-complete", "login"].includes(action) && (typeof result.token !== "string" || !result.token)) throw serviceError();
+  if (action === "state" && !result.user?.role) throw serviceError();
   return result;
 }
 function stopGpsWatch() {
@@ -143,12 +173,12 @@ async function signout() {
   } finally {
     stopGpsWatch();
     window.speechSynthesis?.cancel?.();
-    store.clear();
+    clearRideSession();
     location.replace("/");
   }
 }
 async function login() {
-  const config = await api("config");
+  const registrationButtons = [];
   const roles = ["student", "teacher", "driver"];
   let role = "student";
   const driver = $("#panel-driver"),
@@ -156,7 +186,7 @@ async function login() {
   reg.remove();
   $("#driver-pending-view").remove();
   driver.innerHTML = $("#panel-teacher")
-    .innerHTML.replaceAll("teacher-", "driver-")
+    .innerHTML.replace(/teacher-/g, "driver-")
     .replace("Teacher Sign In", "Driver Sign In")
     .replace("Teacher ID", "Phone number")
     .replace("Enter your teacher ID", "Enter your phone number")
@@ -203,10 +233,17 @@ async function login() {
         pw.type === "password" ? "visibility" : "visibility_off",
       );
     });
-    if (!config.registration && i) btns[3].remove();
-    if (i) bind(btns[3], () => register(r, reg.cloneNode(true)));
+    if (i) {
+      btns[3].hidden = true;
+      registrationButtons.push(btns[3]);
+      bind(btns[3], () => register(r, reg.cloneNode(true)));
+    }
+    const submit = $('button[type="submit"]', form);
     form.onsubmit = (e) => {
       e.preventDefault();
+      if (submit.disabled) return;
+      if (!tabStorage) return toast("Allow site storage or open this link in your browser to sign in.");
+      submit.disabled = true;
       unlock();
       guard(async () => {
         const data = await api("login", {
@@ -215,21 +252,30 @@ async function login() {
           password: pw.value,
         });
         const langKey = "ride-lang-" + id.value.trim().toUpperCase();
-        const choice = store.welcomeLanguage || localStorage.getItem(langKey) ||
-          localStorage.getItem("ride-welcome") || data.language;
+        const choice = store.welcomeLanguage || devicePrefs.getItem(langKey) ||
+          devicePrefs.getItem("ride-welcome") || data.language;
         if (LANG_ORDER.includes(choice)) {
-          localStorage.lang = choice;
-          localStorage.setItem(langKey, choice);
+          devicePrefs.lang = choice;
+          devicePrefs.setItem(langKey, choice);
         }
-        store.clear();
+        clearRideSession();
         store.token = data.token;
         location.replace(url(r === "driver" ? "driver" : "home"));
-      });
+      }).finally(() => { submit.disabled = false; });
     };
   });
   select(Math.max(0, roles.indexOf(new URLSearchParams(location.search).get("role"))));
-  if (sessionStorage.getItem("ride-activated") === "1") {
-    sessionStorage.removeItem("ride-activated");
+  // Optional registration settings must never block sign-in.
+  api("config").then(config => {
+    if (config.registration === true)
+      registrationButtons.forEach(button => { button.hidden = false; });
+  }).catch(() => { /* Leave optional registration disabled. */ });
+  if (store.rideExpired) {
+    store.removeItem("rideExpired");
+    toast("Your session expired. Please sign in again.");
+  }
+  if (store.getItem("ride-activated") === "1") {
+    store.removeItem("ride-activated");
     toast("Account activated. Sign in with your new password.");
   }
   window.addEventListener("hashchange", checkActivation);
@@ -359,10 +405,10 @@ function welcome() {
       // A slow or dismissed permission prompt may resolve after Skip.
       if (done) return;
       done = true;
-      localStorage.lang = language;
-      localStorage.setItem("ride-welcome", language);
+      devicePrefs.lang = language;
+      devicePrefs.setItem("ride-welcome", language);
       store.welcomeLanguage = language;
-      localStorage.locate = allowed ? "1" : "0";
+      devicePrefs.locate = allowed ? "1" : "0";
       document.documentElement.lang = language;
       panel.hidden = true;
       root.classList.remove("welcome-mode");
@@ -393,7 +439,7 @@ function welcome() {
 }
 function unlock() {
   try {
-    audioCtx ??= new AudioContext();
+    if (!audioCtx) audioCtx = new AudioContext();
     audioCtx.resume();
   } catch {}
 }
@@ -417,7 +463,7 @@ const LANG_META = {
   hi: { name: "हिन्दी", code: "hi-IN", nextLabel: "English" },
 };
 const appLang = () =>
-  LANG_ORDER.includes(localStorage.lang) ? localStorage.lang : "en";
+  LANG_ORDER.includes(devicePrefs.lang) ? devicePrefs.lang : "en";
 const trLang = (en, ta, hi, lang = appLang()) =>
   lang === "ta" ? ta : lang === "hi" ? (hi ?? en) : en;
 const riderTamil = (en, ta) => appLang() === "ta" ? ta : en;
@@ -432,10 +478,10 @@ const voiceEnabledMsg = (lang = appLang()) =>
   );
 function cycleLanguage(announce = false) {
   const next = nextAppLang();
-  localStorage.lang = next;
-  localStorage.setItem("ride-lang-" + U.id, next);
+  devicePrefs.lang = next;
+  devicePrefs.setItem("ride-lang-" + U.id, next);
   document.documentElement.lang = next;
-  if (announce && localStorage.voice !== "off")
+  if (announce && devicePrefs.voice !== "off")
     speak(
       trLang(
         "Voice alerts switched to English.",
@@ -639,7 +685,7 @@ function handleMessages() {
       if (
         U.role === "driver" &&
         alert.kind === "pickup" &&
-        localStorage.voice !== "off"
+        devicePrefs.voice !== "off"
       )
         speak(driverAlertSpeech(alert.body));
     }
@@ -755,7 +801,7 @@ function draw(host, stops, padding = [35, 54]) {
       zoomSnap: 0.1,
     });
     RideMap.addBasemap(map, RideMap.streetsEnabled(D.tiles));
-    if (U.role !== "driver" && localStorage.locate === "1")
+    if (U.role !== "driver" && devicePrefs.locate === "1")
       navigator.geolocation?.getCurrentPosition((p) =>
         L.circleMarker([p.coords.latitude, p.coords.longitude], {
           color: "blue",
@@ -778,7 +824,7 @@ function draw(host, stops, padding = [35, 54]) {
     const tiles = $(".maptype");
     tiles.id = "tiles";
     bind(tiles, () => {
-      localStorage.mapTiles = RideMap.streetsEnabled(D.tiles) ? "no" : "yes";
+      devicePrefs.mapTiles = RideMap.streetsEnabled(D.tiles) ? "no" : "yes";
       location.reload();
     });
   }
@@ -1246,7 +1292,7 @@ function rider() {
         return save();
       }),
     );
-    bind(all("button", rules).at(-1), chime);
+    bind(all("button", rules).slice(-1)[0], chime);
   } else if (page === "profile") {
     const [hero, stats, details] = all("main section");
     put($("h2", hero), U.name);
@@ -1276,8 +1322,8 @@ function rider() {
       .join("")}`;
     stats.insertAdjacentHTML("beforeend", '<button class="pill" id="rider-lang">' + ic("translate") + ' ' + (appLang() === "ta" ? "English" : "தமிழ்") + '</button>');
     bind($("#rider-lang"), () => {
-      localStorage.lang = appLang() === "ta" ? "en" : "ta";
-      localStorage.setItem("ride-lang-" + U.id, localStorage.lang);
+      devicePrefs.lang = appLang() === "ta" ? "en" : "ta";
+      devicePrefs.setItem("ride-lang-" + U.id, devicePrefs.lang);
       location.reload();
     });
     bind($("#profile-signout"), signout);
@@ -1304,7 +1350,15 @@ function rider() {
   }
 }
 
-let selected = JSON.parse(store.routes || "[]"),
+function savedRoutes() {
+  try {
+    const routes = JSON.parse(store.routes || "[]");
+    if (Array.isArray(routes) && routes.every(key => typeof key === "string")) return routes;
+  } catch { /* Ignore a damaged route selection. */ }
+  store.removeItem("routes");
+  return [];
+}
+let selected = savedRoutes(),
   busNo = store.bus,
   confirmed = false,
   gpsWatch = null,
@@ -1326,7 +1380,7 @@ function selectPath() {
   return dir === "home" ? path.reverse() : path;
 }
 async function startTrip() {
-  store.sharing = !window.rideNative && localStorage.locate === "1" ? "on" : "off";
+  store.sharing = !window.rideNative && devicePrefs.locate === "1" ? "on" : "off";
   try {
     return await update("start", { bus: busNo, routes: selected });
   } catch (err) {
@@ -1407,7 +1461,7 @@ function drivers() {
     });
     put(
       $("h2", preview),
-      selected.length ? tr("Route ", "வழித்தடம் ") + selected.join(" + ") + " • " + localStop(stops[0]) + " → " + localStop(stops.at(-1))
+      selected.length ? tr("Route ", "வழித்தடம் ") + selected.join(" + ") + " • " + localStop(stops[0]) + " → " + localStop(stops.slice(-1)[0])
         : tr("Choose your route", "வழித்தடத்தைத் தேர்வு செய்யவும்"),
     );
     put(
@@ -1474,11 +1528,11 @@ function drivers() {
     put(
       $("#home-voice-label"),
       tr("Voice alerts", "குரல் அறிவிப்பு", "आवाज़ अलर्ट") +
-        (localStorage.voice === "off" ? tr(" · OFF", " · இல்லை") : tr(" · ON", " · ஆம்")),
+        (devicePrefs.voice === "off" ? tr(" · OFF", " · இல்லை") : tr(" · ON", " · ஆம்")),
     );
     bind(voice, () => {
-      localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on") speak(voiceEnabledMsg());
+      devicePrefs.voice = devicePrefs.voice === "off" ? "on" : "off";
+      if (devicePrefs.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     bind(emergency, report);
@@ -1552,7 +1606,7 @@ function drivers() {
   else if (page === "end") {
     put($("header img+span"), "SJCE Ride • Bus " + T.bus);
     put($("header>span"), "Final check");
-    put($("h1+p"), T.path.at(-1));
+    put($("h1+p"), T.path.slice(-1)[0]);
     const [arrival, covered] = all("main section>div");
     put(arrival.lastElementChild, fmt(T.arrived));
     put(covered.lastElementChild, T.covered);
@@ -1563,12 +1617,12 @@ function drivers() {
       "இறுதி நிறுத்தத்தை அடைந்துவிட்டோம். பயணத்தை முடிக்கும் முன் பேருந்தில் யாரும் இல்லை என்பதை உறுதிப்படுத்தவும்.",
       "अंतिम स्टॉप आ गया है। यात्रा समाप्त करने से पहले कृपया सुनिश्चित करें कि बस खाली है।",
     );
-    if (voiceKey !== endSpeech && localStorage.voice !== "off")
+    if (voiceKey !== endSpeech && devicePrefs.voice !== "off")
       speak(endSpeech);
     voiceKey = endSpeech;
     bind(check, () => {
       confirmed = !confirmed;
-      if (confirmed && localStorage.voice !== "off")
+      if (confirmed && devicePrefs.voice !== "off")
         speak(
           tr(
             "Bus confirmed empty. You can end the trip now.",
@@ -1741,7 +1795,7 @@ function live(tr) {
             baseSpeech,
         )
       : baseSpeech;
-  if (voiceKey !== speech && localStorage.voice !== "off") speak(speech);
+  if (voiceKey !== speech && devicePrefs.voice !== "off") speak(speech);
   voiceKey = speech;
   bind(audio, () => speak(speech));
   bind($("#nav-mic-btn"), () => speak(speech));
@@ -1914,8 +1968,8 @@ function driverNavigation() {
     bind($("#driver-logout"), signout);
     bind($("#driver-language"), () => cycleLanguage(true));
     bind($("#driver-sound"), () => {
-      localStorage.voice = localStorage.voice === "off" ? "on" : "off";
-      if (localStorage.voice === "on") speak(voiceEnabledMsg());
+      devicePrefs.voice = devicePrefs.voice === "off" ? "on" : "off";
+      if (devicePrefs.voice === "on") speak(voiceEnabledMsg());
       render();
     });
     show();
@@ -1978,7 +2032,7 @@ function driverNavigation() {
   $("#driver-language").innerHTML =
     row("translate", label("Language", "மொழி", "भाषा"), LANG_META[lang].name) +
     ic("chevron_right");
-  const voice = localStorage.voice !== "off";
+  const voice = devicePrefs.voice !== "off";
   $("#driver-sound").setAttribute("aria-pressed", voice);
   $("#driver-sound").innerHTML =
     row(
@@ -2005,10 +2059,12 @@ function render() {
 }
 async function boot() {
   document.documentElement.lang = appLang();
-  if (page === "register") await setupRegistration();
-  else if (page === "login") {
+  if (page === "register") {
+    if (!tabStorage) throw Error("Allow site storage or open this link in your browser to sign in.");
+    await setupRegistration();
+  } else if (page === "login") {
     const params = new URLSearchParams(location.search);
-    if (params.has("setup") || !LANG_ORDER.includes(localStorage.getItem("ride-welcome"))) {
+    if (params.has("setup") || !LANG_ORDER.includes(devicePrefs.getItem("ride-welcome"))) {
       if (params.has("setup")) {
         params.delete("setup");
         history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
@@ -2022,7 +2078,14 @@ async function boot() {
   } else {
     if (!store.token) return location.replace("/");
 
-    await update();
+    try {
+      await update();
+    } catch (error) {
+      // Retry only the initial dashboard read, never a sign-in or ride action.
+      if (!error.retryable) throw error;
+      await new Promise(resolve => setTimeout(resolve, 700));
+      await update();
+    }
     if (page === "live") {
       setInterval(tick, 500);
       if (store.sharing === "on" && T) gps();
@@ -2049,10 +2112,15 @@ async function boot() {
   document.body.classList.remove("loading");
 }
 boot().catch((e) => {
+  if (e.redirecting) return;
   console.error(e);
   document.body.classList.remove("loading");
+  root.classList.remove("welcome-mode");
   root.innerHTML =
-    '<div class="panel stack">Could not load SJCE Ride. ' +
-    esc(e.message) +
+    '<div class="panel stack"><h2>Unable to open this page</h2><p role="alert"></p>' +
+    '<button type="button" class="action dark">Try again</button>' +
     '<a href="/" class="action">Back to sign in</a></div>';
+  put($("p", root), e.retryable ? "Check your connection and try again." : e.message);
+  $("button", root).onclick = () => location.reload();
+  translatePanel(root);
 });

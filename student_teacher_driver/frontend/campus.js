@@ -376,9 +376,9 @@ function homeTools(held) {
     T &&
     T.fresh &&
     T.phase === "moving" &&
-    T.eta.at(-1) != null
+    T.eta.slice(-1)[0] != null
   ) {
-    const arrival = D.now + 60 * T.eta.at(-1);
+    const arrival = D.now + 60 * T.eta.slice(-1)[0];
     const cutoff =
       Date.parse(D.day + "T" + D.service.reporting + ":00+05:30") / 1000;
     html +=

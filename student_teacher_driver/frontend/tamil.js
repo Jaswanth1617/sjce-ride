@@ -12,6 +12,12 @@ const tamilCopy = new Map(Object.entries({
   "Location is optional. Riders can see their own position on the map. Drivers can share bus GPS during a trip.":"இருப்பிடப் பகிர்வு விருப்பமானது. பயணிகள் தங்கள் இருப்பிடத்தைப் பார்க்கலாம். ஓட்டுநர்கள் பயணத்தின் போது GPS பகிரலாம்.",
   "Your position stays on this device unless you share GPS as the driver.":"ஓட்டுநராக GPS பகிர்ந்தால் மட்டும் இருப்பிடம் அனுப்பப்படும்.",
   "Get a timely heads-up before boarding so you never miss your morning pickup.":"காலைப் பேருந்து வருவதற்கு முன் அறிவிப்பு பெறுங்கள்.",
+  "Your session expired. Please sign in again.":"உங்கள் அமர்வு முடிந்தது. மீண்டும் உள்நுழையவும்.",
+  "Allow site storage or open this link in your browser to sign in.":"உள்நுழையத் தளச் சேமிப்பை அனுமதிக்கவும் அல்லது இந்த இணைப்பை உலாவியில் திறக்கவும்.",
+  "Unable to open this page":"இந்தப் பக்கத்தைத் திறக்க முடியவில்லை",
+  "Check your connection and try again.":"இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.",
+  "Try again":"மீண்டும் முயலவும்",
+  "Back to sign in":"உள்நுழைவுக்குத் திரும்பு",
   "Language and GPS":"மொழி மற்றும் GPS",
   "Student":"மாணவர்", "Driver":"ஓட்டுநர்", "Teacher":"ஆசிரியர்",
   "Student Sign In":"மாணவர் உள்நுழைவு", "Teacher Sign In":"ஆசிரியர் உள்நுழைவு",
@@ -206,7 +212,7 @@ function tamilText(source) {
   for (const [re, value] of patterns) if (re.test(key)) return key.replace(re, value);
   if (key.includes(" · ")) return key.split(" · ").map(tamilText).join(" · ");
   if (key.includes(" • ")) return key.split(" • ").map(tamilText).join(" • ");
-  if (typeof STOP_LOCAL !== "undefined" && Object.hasOwn(STOP_LOCAL.ta, key)) return STOP_LOCAL.ta[key];
+  if (typeof STOP_LOCAL !== "undefined" && Object.prototype.hasOwnProperty.call(STOP_LOCAL.ta, key)) return STOP_LOCAL.ta[key];
   return source;
 }
 

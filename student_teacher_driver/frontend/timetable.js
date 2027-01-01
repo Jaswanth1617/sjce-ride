@@ -7,12 +7,14 @@ let map, layer, bounds, catalog, selected;
 
 const params = new URLSearchParams(location.search);
 const from = params.get("from");
-const adminView = sessionStorage.adminToken && ["admin", "fleet"].includes(from);
+let tab;
+try { tab = window.sessionStorage; } catch { /* Public timetable still works. */ }
+const adminView = tab?.adminToken && ["admin", "fleet"].includes(from);
 if (adminView) {
   const back = from === "fleet" ? "/admin#fleet" : "/admin#dashboard";
   byId("access").href = document.querySelector(".brand").href = back;
   byId("access").textContent = from === "fleet" ? "Back to fleet" : "Back to admin";
-} else if (sessionStorage.token) {
+} else if (tab?.token) {
   byId("access").href = "/views/home.html";
   byId("access").textContent = "My ride";
 }
@@ -79,7 +81,7 @@ function show(id) {
   if (!stops.length) return;
   const times = Object.values(route.stops);
   byId("meta").textContent = (stops.length - 1) + (stops.length === 2 ? " pickup" : " pickups") +
-    " · " + clock(times[0]) + " → Campus" + (times.at(-1) ? " " + clock(times.at(-1)) : "");
+    " · " + clock(times[0]) + " → Campus" + (times.slice(-1)[0] ? " " + clock(times.slice(-1)[0]) : "");
   if (!map) {
     map = L.map("map", {scrollWheelZoom:false, zoomSnap:0.1});
     RideMap.addBasemap(map, RideMap.streetsEnabled());
@@ -122,7 +124,7 @@ async function boot() {
   if (!response.ok) throw new Error("Unavailable");
   catalog = await response.json();
   const requested = params.get("route")?.toUpperCase();
-  const known = Object.hasOwn(catalog.routes, requested);
+  const known = Object.prototype.hasOwnProperty.call(catalog.routes, requested);
   const id = known ? requested : requested ? null : "E72";
   search.addEventListener("input", () => list());
   search.addEventListener("keydown", e => {

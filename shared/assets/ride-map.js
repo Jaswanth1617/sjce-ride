@@ -135,7 +135,7 @@ function decodeLine(text) {
 let publishedPaths;
 function collegeShape(points) {
   if (typeof sjcePaths === "undefined") return;
-  publishedPaths ??= Object.entries(sjcePaths).map(([key, encoded]) => ({
+  if (!publishedPaths) publishedPaths = Object.entries(sjcePaths).map(([key, encoded]) => ({
     stops: decodeLine(key), encoded,
   }));
   for (const route of publishedPaths) {
@@ -151,14 +151,19 @@ function collegeShape(points) {
   }
 }
 
+// Timetables can also be opened directly, without either portal.
+function mapPrefs() {
+  if (typeof devicePrefs !== "undefined") return devicePrefs;
+  try { return window.localStorage; } catch { return null; }
+}
 const RideMap = {
   streetsEnabled(defaultValue = true) {
-    const preference = localStorage.getItem("mapTiles");
+    const preference = mapPrefs()?.getItem("mapTiles") ?? null;
     return preference === null ? defaultValue : preference === "yes";
   },
 
   styleMode() {
-    return localStorage.getItem("mapStyle") === "satellite" ? "satellite" : "street";
+    return mapPrefs()?.getItem("mapStyle") === "satellite" ? "satellite" : "street";
   },
 
   addBasemap(map, showStreets) {
@@ -201,7 +206,7 @@ const RideMap = {
         activeLayer = null;
       };
       try {
-        streetRenderer ??= loadStreetRenderer();
+        if (!streetRenderer) streetRenderer = loadStreetRenderer();
         await streetRenderer;
         if (removed || request !== generation) return;
         streets = L.maplibreGL({
@@ -242,7 +247,7 @@ const RideMap = {
         L.DomEvent.on(btn, "click", (e) => {
           L.DomEvent.preventDefault(e);
           const next = RideMap.styleMode() === "satellite" ? "street" : "satellite";
-          localStorage.setItem("mapStyle", next);
+          try { mapPrefs()?.setItem("mapStyle", next); } catch { /* Storage full. */ }
           syncLabel();
           applyMode(next);
         });

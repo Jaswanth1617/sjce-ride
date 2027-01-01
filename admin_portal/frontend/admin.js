@@ -3,14 +3,23 @@ const $ = (s) => document.querySelector(s),
   el = (id) => document.getElementById(id),
   dlg = $("dialog"),
   form = el("credentials"),
-  store = sessionStorage;
+  store = storage("sessionStorage"),
+  devicePrefs = storage("localStorage") || store || {};
+function storage(key) {
+  try {
+    const value = window[key];
+    value.setItem("ride-storage-test", "1");
+    value.removeItem("ride-storage-test");
+    return value;
+  } catch { return null; }
+}
 const esc = (x) =>
   String(x ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 const icon = (x) => `<i aria-hidden="true">${x}</i>`,
   tag = (x, color = "gray") => `<span class="tag ${color}">${esc(x)}</span>`;
 const btn = (op, label, cls = "", key = "") =>
@@ -81,8 +90,10 @@ function reset() {
   form.reset();
 }
 async function api(action, body = {}) {
-  let res;
+  const controller = window.AbortController && new AbortController();
+  let res, result, timer;
   try {
+    if (controller) timer = setTimeout(() => controller.abort(), 15000);
     res = await fetch("/api/" + action, {
       method: "POST",
       credentials: "same-origin",
@@ -91,26 +102,24 @@ async function api(action, body = {}) {
         Authorization: "Bearer " + (store.adminToken || ""),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
+      signal: controller ? controller.signal : undefined,
     });
+    if (res.headers.get("Content-Type")?.includes("application/json"))
+      result = await res.json().catch(() => null);
   } catch {
     throw Error("Server unavailable. Check the connection and try again.");
-  }
-  let result = {};
-  const mime = res.headers.get("Content-Type") || "";
-  if (mime.includes("application/json")) {
-    try {
-      result = await res.json();
-    } catch {
-      result = {};
-    }
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     if (res.status === 401 && action !== "login") reset();
     throw Error(
-      typeof result.error === "string" ? result.error : "Request failed.",
+      typeof result?.error === "string" ? result.error : "Request failed.",
     );
   }
+  if (!result || typeof result !== "object" || Array.isArray(result) ||
+      (action === "login" && (typeof result.token !== "string" || !result.token)))
+    throw Error("Invalid server response. Please try again.");
   return result;
 }
 el("scopes").innerHTML = scopes
@@ -135,6 +144,7 @@ form.onsubmit = async (e) => {
   submit.disabled = true;
   submit.textContent = "Signing in…";
   try {
+    if (!store) throw Error("Allow site storage or open this link in your browser to sign in.");
     const params = Object.fromEntries(new FormData(form));
     const session = await api("login", { role: "admin", ...params });
     store.adminToken = session.token;
@@ -279,7 +289,7 @@ function navigate() {
     p === "security"
       ? data.access.includes("accounts")
       : data.access.includes(p);
-  area = allowedPage(page) && Object.hasOwn(pages, page) ? page : "dashboard";
+  area = allowedPage(page) && Object.prototype.hasOwnProperty.call(pages, page) ? page : "dashboard";
   selected = Number(key);
   filters = {};
   focusBus = null;
@@ -449,7 +459,7 @@ function draw(old) {
   const list = buses();
   const key = JSON.stringify([
     area,
-    localStorage.mapTiles,
+    devicePrefs.mapTiles,
     data.routes, filters.route,
     list.map((t) => [t.id, t.bus, t.gps, t.fresh, status(t)]),
   ]);
@@ -558,7 +568,7 @@ function fleet() {
             "Final stop ETA",
             t.phase === "complete"
               ? "Arrived"
-              : "~" + clock(data.now + t.eta.at(-1) * 60),
+              : "~" + clock(data.now + t.eta.slice(-1)[0] * 60),
           ],
           ["Capacity", t.capacity],
           [
@@ -1162,7 +1172,7 @@ document.addEventListener("click", async (e) => {
     if (act === "center")
       return map.fitBounds(map.routes, { padding: [45, 40] });
     if (act === "tiles") {
-      localStorage.mapTiles = RideMap.streetsEnabled(data.tiles) ? "no" : "yes";
+      devicePrefs.mapTiles = RideMap.streetsEnabled(data.tiles) ? "no" : "yes";
       render();
       return;
     }
@@ -1188,7 +1198,7 @@ document.addEventListener("click", async (e) => {
       }, 80);
       return;
     }
-    if (Object.hasOwn(pages, act)) {
+    if (Object.prototype.hasOwnProperty.call(pages, act)) {
       if (dlg.open) dlg.close();
       if (location.hash === links(act, key)) navigate();
       else location.hash = links(act, key);
@@ -1276,7 +1286,7 @@ function management() {
 }
 function addRoute() {
   const routes = Object.values(data.routes);
-  const campus = routes[0]?.at(-1);
+  const campus = routes[0]?.slice(-1)[0];
   const slots = campus && data.slots.college && data.slots.home
     ? `<p>Use the current trip times of ${esc(data.slots.college)} and ${esc(data.slots.home)}. End at ${esc(campus)}.</p>`
     : '<div class="pair"><label>To college<input type="time" name="college" required></label><label>To home<input type="time" name="home" required></label></div>';
@@ -1383,6 +1393,7 @@ function checkSetup() {
 }
 async function boot() {
   try {
+    if (!store) throw Error("Allow site storage or open this link in your browser to sign in.");
     window.addEventListener("hashchange", checkSetup);
     checkSetup();
     setInterval(() => refresh(), 5000);
@@ -1640,7 +1651,7 @@ async function monthly(month = data.day.slice(0, 7)) {
       '"' +
       String(v)
         .replace(/^([=+@-])/, "'$1")
-        .replaceAll('"', '""') +
+        .replace(/"/g, '""') +
       '"';
     const csv = groups
       .map(([header, items]) =>
